@@ -1,0 +1,170 @@
+{
+  "engine_id": "revcode_nasa_core",
+  "engine_title": "Revcode Core (NASA PROMISE)",
+  "is_pretrained": true,
+  "trained_at_utc": "2026-12-25T22:52:21Z",
+  "champion_model": "Random Forest",
+  "imbalance_strategy": "smote",
+  "cv_folds": 5,
+  "total_training_modules": 11255,
+  "total_defective_modules": 2479,
+  "overall_defect_rate": 0.2203,
+  "feature_columns": [
+    "loc",
+    "v(g)",
+    "ev(g)",
+    "iv(g)",
+    "n",
+    "v",
+    "l",
+    "d",
+    "i",
+    "e",
+    "b",
+    "t",
+    "lOCode",
+    "lOComment",
+    "lOBlank",
+    "lOCodeAndComment",
+    "uniq_Op",
+    "uniq_Opnd",
+    "total_Op",
+    "total_Opnd",
+    "branchCount"
+  ],
+  "corpus_repositories": [
+    {
+      "name": "JM1",
+      "description_tr": "NASA Gerçek Zamanlı Yer Kontrol ve Tahmin Sistemi (C)",
+      "raw_rows": 10885,
+      "clean_rows": 8824,
+      "defect_count": 2007,
+      "defect_rate": 0.2274
+    },
+    {
+      "name": "KC1",
+      "description_tr": "NASA Depolama ve Veri Yönetim Yazılımı (C++)",
+      "raw_rows": 2109,
+      "clean_rows": 1192,
+      "defect_count": 315,
+      "defect_rate": 0.2643
+    },
+    {
+      "name": "PC1",
+      "description_tr": "NASA Dünya Yörüngesi Uydu Uçuş Yazılımı (C)",
+      "raw_rows": 1109,
+      "clean_rows": 948,
+      "defect_count": 70,
+      "defect_rate": 0.0738
+    },
+    {
+      "name": "KC2",
+      "description_tr": "NASA Bilimsel Veri İşleme Alt Sistemi (C++)",
+      "raw_rows": 522,
+      "clean_rows": 369,
+      "defect_count": 99,
+      "defect_rate": 0.2683
+    }
+  ],
+  "cv_benchmark": [
+    {
+      "Model": "Random Forest",
+      "Recall": 0.4433,
+      "Precision": 0.4368,
+      "F1-Score": 0.44,
+      "ROC-AUC": 0.7107,
+      "PR-AUC": 0.4287,
+      "Accuracy": 0.7515
+    },
+    {
+      "Model": "XGBoost",
+      "Recall": 0.3223,
+      "Precision": 0.4711,
+      "F1-Score": 0.3828,
+      "ROC-AUC": 0.7003,
+      "PR-AUC": 0.4226,
+      "Accuracy": 0.771
+    },
+    {
+      "Model": "Logistic Regression",
+      "Recall": 0.5224,
+      "Precision": 0.3792,
+      "F1-Score": 0.4394,
+      "ROC-AUC": 0.6959,
+      "PR-AUC": 0.4153,
+      "Accuracy": 0.7064
+    }
+  ],
+  "top_global_shap_features": [
+    {
+      "feature": "loc",
+      "description_tr": "Toplam Kod Satırı (McCabe LOC)",
+      "mean_abs_shap": 0.05307,
+      "mean_signed_shap": -0.02018,
+      "direction": "Riski Artırır (+)"
+    },
+    {
+      "feature": "iv(g)",
+      "description_tr": "Tasarım Karmaşıklığı (Design Complexity)",
+      "mean_abs_shap": 0.04141,
+      "mean_signed_shap": -0.02958,
+      "direction": "Riski Artırır (+)"
+    },
+    {
+      "feature": "lOBlank",
+      "description_tr": "Boş Satır Sayısı",
+      "mean_abs_shap": 0.03819,
+      "mean_signed_shap": -0.01882,
+      "direction": "Riski Artırır (+)"
+    },
+    {
+      "feature": "lOCode",
+      "description_tr": "Çalıştırılabilir Kod Satırı",
+      "mean_abs_shap": 0.01446,
+      "mean_signed_shap": -0.00442,
+      "direction": "Riski Artırır (+)"
+    },
+    {
+      "feature": "uniq_Opnd",
+      "description_tr": "Tekil Operand Sayısı",
+      "mean_abs_shap": 0.01356,
+      "mean_signed_shap": -0.0058,
+      "direction": "Riski Artırır (+)"
+    },
+    {
+      "feature": "lOComment",
+      "description_tr": "Yorum Satırı Sayısı",
+      "mean_abs_shap": 0.01138,
+      "mean_signed_shap": -0.00964,
+      "direction": "Riski Artırır (+)"
+    },
+    {
+      "feature": "v(g)",
+      "description_tr": "Döngüsel Karmaşıklık (Cyclomatic Complexity)",
+      "mean_abs_shap": 0.0105,
+      "mean_signed_shap": -0.00537,
+      "direction": "Riski Artırır (+)"
+    },
+    {
+      "feature": "branchCount",
+      "description_tr": "Akış Grafiği Dal Sayısı (Branch Count)",
+      "mean_abs_shap": 0.01048,
+      "mean_signed_shap": -0.00739,
+      "direction": "Riski Artırır (+)"
+    },
+    {
+      "feature": "uniq_Op",
+      "description_tr": "Tekil Operatör Sayısı",
+      "mean_abs_shap": 0.01043,
+      "mean_signed_shap": -0.00545,
+      "direction": "Riski Artırır (+)"
+    },
+    {
+      "feature": "l",
+      "description_tr": "Halstead Program Seviyesi (Level)",
+      "mean_abs_shap": 0.00932,
+      "mean_signed_shap": -0.00687,
+      "direction": "Riski Artırır (+)"
+    }
+  ]
+}
