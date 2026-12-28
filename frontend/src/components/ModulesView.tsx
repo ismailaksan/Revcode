@@ -5,7 +5,10 @@ import {
   CheckCircle2,
   Code2,
   Download,
+  Flame,
+  GitBranch,
   RotateCcw,
+  Scale,
   Search,
   Sliders,
   Sparkles,
@@ -25,6 +28,7 @@ interface ModulesViewProps {
   selectedRowIndex: number | null;
   onSelectRowIndex: (idx: number) => void;
   onGoToAnalyze: () => void;
+  onToggleLanguageNormalization: (enabled: boolean) => void;
 }
 
 type InspectorSubTab = 'shap' | 'whatif' | 'code';
@@ -34,9 +38,11 @@ export function ModulesView({
   selectedRowIndex,
   onSelectRowIndex,
   onGoToAnalyze,
+  onToggleLanguageNormalization,
 }: ModulesViewProps) {
   const [query, setQuery] = useState('');
-  const [tierFilter, setTierFilter] = useState<'ALL' | 'FLAGGED' | RiskTier>('ALL');
+  const [tierFilter, setTierFilter] = useState<'ALL' | 'FLAGGED' | 'HOTSPOT' | RiskTier>('ALL');
+  const [langFilter, setLangFilter] = useState<string>('ALL');
   const [subTab, setSubTab] = useState<InspectorSubTab>('shap');
   const [detail, setDetail] = useState<ModuleDetailPayload | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -46,27 +52,52 @@ export function ModulesView({
 
   const modules = workspace?.modules ?? [];
   const activeThresholdPct = Math.round((workspace?.decision_threshold ?? 0.5) * 100);
-  const flaggedCount = workspace?.flagged_above_threshold_count ?? modules.filter((m) => m.flagged_at_threshold).length;
+  const flaggedCount =
+    workspace?.flagged_above_threshold_count ?? modules.filter((m) => m.flagged_at_threshold).length;
+  const hotspotCount = workspace?.hotspot_count ?? modules.filter((m) => m.is_hotspot).length;
+  const langNormOn = workspace?.language_normalization ?? true;
+  const langBreakdown = workspace?.language_breakdown ?? [];
+  const isCodeWorkspace =
+    workspace?.source_kind === 'python_code' || workspace?.source_kind === 'polyglot_code';
+
+  // Reset language filter if workspace changes and no longer contains that language
+  useEffect(() => {
+    if (langFilter !== 'ALL' && !langBreakdown.some((l) => l.language === langFilter)) {
+      setLangFilter('ALL');
+    }
+  }, [langBreakdown, langFilter]);
 
   const filteredModules = useMemo(() => {
     return modules.filter((m) => {
+      if (langFilter !== 'ALL' && m.language !== langFilter) return false;
       if (tierFilter === 'FLAGGED' && !m.flagged_at_threshold) return false;
-      if (tierFilter !== 'ALL' && tierFilter !== 'FLAGGED' && m.risk_tier !== tierFilter) return false;
+      if (tierFilter === 'HOTSPOT' && !m.is_hotspot) return false;
+      if (
+        tierFilter !== 'ALL' &&
+        tierFilter !== 'FLAGGED' &&
+        tierFilter !== 'HOTSPOT' &&
+        m.risk_tier !== tierFilter
+      ) {
+        return false;
+      }
       if (query.trim() && !m.module_id.toLowerCase().includes(query.trim().toLowerCase())) {
         return false;
       }
       return true;
     });
-  }, [modules, tierFilter, query]);
+  }, [modules, langFilter, tierFilter, query]);
 
   // Auto-select highest-risk module when workspace loads
   useEffect(() => {
-    if (modules.length > 0 && (selectedRowIndex === null || !modules.some((m) => m.row_index === selectedRowIndex))) {
+    if (
+      modules.length > 0 &&
+      (selectedRowIndex === null || !modules.some((m) => m.row_index === selectedRowIndex))
+    ) {
       onSelectRowIndex(modules[0].row_index);
     }
   }, [modules, selectedRowIndex, onSelectRowIndex]);
 
-  // Fetch Local SHAP & What-If bounds when selected module changes
+  // Fetch Local SHAP & What-If bounds when selected module or workspace normalization changes
   useEffect(() => {
     if (!workspace?.has_workspace || selectedRowIndex === null) {
       setDetail(null);
@@ -117,7 +148,7 @@ export function ModulesView({
         </div>
         <h2 className="mt-4 text-lg font-bold text-slate-900">Henüz taranmış modül bulunmuyor</h2>
         <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-600">
-          Modül bazlı SHAP açıklamalarını ve canlı refactoring simülatörünü kullanmak için önce bir kod paketi veya metrik tablosu analiz edin.
+          Modül bazlı SHAP açıklamalarını, Git süreç geçmişini ve canlı refactoring simülatörünü kullanmak için önce kod paketi, Git deposu veya metrik tablosu analiz edin.
         </p>
         <button
           type="button"
@@ -159,67 +190,135 @@ export function ModulesView({
   const deltaPts = whatIfResult?.delta_pct_pts ?? 0;
 
   return (
-    <div className="space-y-5">
-      {/* Filter & Export Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
-        <div className="flex flex-1 flex-wrap items-center gap-3">
-          <div className="relative min-w-[210px] flex-1 sm:max-w-xs">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400"
-              aria-hidden="true"
-            />
-            <input
-              type="text"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Modül veya dosya ara..."
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
-            />
+    <div className="space-y-4">
+      {/* Filter, Normalization & Export Bar */}
+      <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-1 flex-wrap items-center gap-3">
+            <div className="relative min-w-[210px] flex-1 sm:max-w-xs">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Modül veya dosya ara..."
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1">
+              {(
+                workspace.has_git_metrics
+                  ? (['ALL', 'FLAGGED', 'HOTSPOT', 'Yüksek', 'Orta', 'Düşük'] as const)
+                  : (['ALL', 'FLAGGED', 'Yüksek', 'Orta', 'Düşük'] as const)
+              ).map((tier) => (
+                <button
+                  key={tier}
+                  type="button"
+                  onClick={() => setTierFilter(tier)}
+                  className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    tierFilter === tier
+                      ? 'bg-white text-slate-900 shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {tier === 'ALL'
+                    ? `Tümü (${modules.length})`
+                    : tier === 'FLAGGED'
+                    ? `Eşik Üstü ≥%${activeThresholdPct} (${flaggedCount})`
+                    : tier === 'HOTSPOT'
+                    ? `Git Hotspot (${hotspotCount})`
+                    : tier}
+                </button>
+              ))}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1">
-            {(['ALL', 'FLAGGED', 'Yüksek', 'Orta', 'Düşük'] as const).map((tier) => (
+          <div className="flex flex-wrap items-center gap-2">
+            {isCodeWorkspace && (
               <button
-                key={tier}
                 type="button"
-                onClick={() => setTierFilter(tier)}
-                className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
-                  tierFilter === tier
-                    ? 'bg-white text-slate-900 shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                onClick={() => onToggleLanguageNormalization(!langNormOn)}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-colors ${
+                  langNormOn
+                    ? 'border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
                 }`}
               >
-                {tier === 'ALL'
-                  ? `Tümü (${modules.length})`
-                  : tier === 'FLAGGED'
-                  ? `Eşik Üstü ≥%${activeThresholdPct} (${flaggedCount})`
-                  : tier}
+                <Scale className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Dil Normalizasyonu: {langNormOn ? 'Açık' : 'Kapalı'}</span>
               </button>
-            ))}
+            )}
+
+            <a
+              href="/api/workspace/export-csv?only_above_threshold=true"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 shadow-2xs transition-colors hover:bg-indigo-100 sm:text-sm"
+              title={`Yalnızca aktif karar eşiğinin (≥%${activeThresholdPct}) üzerindeki modülleri indir`}
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              <span>Eşik Üstü CSV ({flaggedCount})</span>
+            </a>
+
+            <a
+              href="/api/workspace/export-csv"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-slate-800 sm:text-sm"
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              <span>Tüm Liste (.csv)</span>
+            </a>
           </div>
         </div>
 
-        <a
-          href="/api/workspace/export-csv"
-          className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-slate-800 sm:text-sm"
-        >
-          <Download className="h-4 w-4" aria-hidden="true" />
-          <span>QA Öncelik Listesi (.csv)</span>
-        </a>
+        {/* Polyglot Language Filter Bar */}
+        {langBreakdown.length > 1 && (
+          <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5 text-xs">
+            <span className="mr-1 font-semibold text-slate-500">Dil Filtresi:</span>
+            <button
+              type="button"
+              onClick={() => setLangFilter('ALL')}
+              className={`cursor-pointer rounded-lg border px-2.5 py-1 font-semibold transition-colors ${
+                langFilter === 'ALL'
+                  ? 'border-slate-900 bg-slate-900 text-white'
+                  : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              Tüm Diller ({modules.length})
+            </button>
+            {langBreakdown.map((lb) => (
+              <button
+                key={lb.language}
+                type="button"
+                onClick={() => setLangFilter(lb.language)}
+                className={`cursor-pointer rounded-lg border px-2.5 py-1 font-mono-num font-semibold transition-colors ${
+                  langFilter === lb.language
+                    ? 'border-indigo-600 bg-indigo-600 text-white'
+                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                }`}
+              >
+                {lb.language} ({lb.count})
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Master-Detail Split Grid */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Left Master Ranked List */}
         <div className="rounded-2xl border border-slate-200 bg-white shadow-2xs lg:col-span-5">
-          <div className="border-b border-slate-100 px-5 py-3.5 flex items-center justify-between">
+          <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
               Öncelik Sıralaması ({filteredModules.length})
             </span>
-            <span className="text-xs text-slate-400">Risk Skoru</span>
+            <span className="text-xs text-slate-400">
+              {workspace.has_git_metrics ? 'Birleşik Risk' : 'Risk Skoru'}
+            </span>
           </div>
 
-          <div className="max-h-[640px] divide-y divide-slate-100 overflow-y-auto p-2">
+          <div className="max-h-[660px] divide-y divide-slate-100 overflow-y-auto p-2">
             {filteredModules.map((mod) => {
               const isSelected = mod.row_index === selectedRowIndex;
               return (
@@ -263,20 +362,31 @@ export function ModulesView({
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                    <div className="flex items-center gap-2.5 font-mono-num">
+                    <div className="flex flex-wrap items-center gap-2 font-mono-num">
+                      {mod.language && mod.language !== 'Tablosal' && (
+                        <span className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                          {mod.language}
+                        </span>
+                      )}
                       {mod.loc !== null && <span>LOC {mod.loc}</span>}
                       {mod.vg !== null && <span>v(g) {mod.vg}</span>}
-                      {mod.code_meta && <span>MI {mod.code_meta.maintainability_index}</span>}
+                      {mod.git_meta && <span>{mod.git_meta.commit_count}c</span>}
+                      {mod.is_hotspot && (
+                        <span className="inline-flex items-center gap-0.5 rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                          <Flame className="h-2.5 w-2.5 text-amber-600" aria-hidden="true" />
+                          Hotspot
+                        </span>
+                      )}
                     </div>
                     <div className="flex items-center gap-1.5">
                       <span
                         className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
                           mod.flagged_at_threshold
-                            ? 'border-rose-200 bg-rose-50 text-rose-700'
+                            ? 'border-indigo-200 bg-indigo-50 text-indigo-700'
                             : 'border-slate-200 bg-slate-50 text-slate-600'
                         }`}
                       >
-                        {mod.flagged_at_threshold ? 'Hatalı' : 'Temiz'}
+                        {mod.flagged_at_threshold ? 'Eşik Üstü' : 'Temiz'}
                       </span>
                       <RiskBadge tier={mod.risk_tier} />
                     </div>
@@ -307,28 +417,115 @@ export function ModulesView({
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.22 }}
-                className="space-y-6"
+                className="space-y-5"
               >
                 {/* Selected Module Header */}
                 <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-100 pb-4">
-                  <div>
-                    <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                      Seçili Modül İncelemesi
+                  <div className="space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                        Seçili Modül İncelemesi
+                      </span>
+                      {detail.language && detail.language !== 'Tablosal' && (
+                        <span className="rounded-md border border-indigo-200 bg-indigo-50 px-2 py-0.5 font-mono-num text-[11px] font-semibold text-indigo-700">
+                          {detail.language}
+                          {detail.language_normalization_active &&
+                          detail.language_verbosity &&
+                          detail.language_verbosity > 1.01
+                            ? ` • Kalibrasyon ÷${detail.language_verbosity.toFixed(2)}x`
+                            : ''}
+                        </span>
+                      )}
+                      {detail.language_percentile !== null &&
+                        detail.language_percentile !== undefined && (
+                          <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono-num text-[11px] text-slate-600">
+                            Dil İçi Yüzdelik: %{detail.language_percentile.toFixed(0)}
+                          </span>
+                        )}
                     </div>
-                    <h2 className="mt-1 font-mono-num text-lg font-bold text-slate-900">
+                    <h2 className="font-mono-num text-lg font-bold text-slate-900">
                       {detail.module_id}
                     </h2>
                   </div>
                   <div className="flex items-center gap-3">
                     <div className="text-right">
-                      <div className="text-xs text-slate-500">Tahmini Risk</div>
+                      <div className="text-xs text-slate-500">
+                        {detail.git_meta ? 'Birleşik Risk' : 'Tahmini Risk'}
+                      </div>
                       <div className="font-mono-num text-xl font-bold text-slate-900">
                         %{detail.risk_pct.toFixed(1)}
                       </div>
                     </div>
+                    {(() => {
+                      const isAbove =
+                        modules.find((m) => m.row_index === detail.row_index)?.flagged_at_threshold ??
+                        detail.risk_pct >= activeThresholdPct;
+                      return (
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold ${
+                            isAbove
+                              ? 'border-indigo-200 bg-indigo-50 text-indigo-700'
+                              : 'border-slate-200 bg-slate-50 text-slate-600'
+                          }`}
+                        >
+                          {isAbove ? 'Eşik Üstü' : 'Temiz'}
+                        </span>
+                      );
+                    })()}
                     <RiskBadge tier={detail.risk_tier} />
                   </div>
                 </div>
+
+                {/* Git Process + Static ML Score Fusion Banner (when Git history exists) */}
+                {detail.git_meta && (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50/90 p-3.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
+                        <GitBranch className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
+                        <span>Statik Kod + Git Süreç Füzyonu</span>
+                      </span>
+                      {detail.git_meta.is_hotspot && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                          <Flame className="h-3 w-3 text-amber-600" aria-hidden="true" />
+                          <span>Yüksek Sirkülasyonlu Git Hotspot</span>
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-5 font-mono-num text-xs">
+                      <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-2">
+                        <div className="text-[10px] font-sans text-slate-500">Statik ML</div>
+                        <div className="mt-0.5 font-bold text-slate-900">
+                          %{(detail.static_risk_pct ?? detail.risk_pct).toFixed(1)}
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-2">
+                        <div className="text-[10px] font-sans text-slate-500">Git Süreç</div>
+                        <div className="mt-0.5 font-bold text-indigo-700">
+                          %{detail.git_meta.process_risk_pct.toFixed(1)}
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-2">
+                        <div className="text-[10px] font-sans text-slate-500">Commit / Yazar</div>
+                        <div className="mt-0.5 font-bold text-slate-900">
+                          {detail.git_meta.commit_count} / {detail.git_meta.unique_authors} kişi
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-2">
+                        <div className="text-[10px] font-sans text-slate-500">Kod Churn</div>
+                        <div className="mt-0.5 font-bold text-slate-900">
+                          {detail.git_meta.churn_lines} satır
+                        </div>
+                      </div>
+                      <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 col-span-2 sm:col-span-1">
+                        <div className="text-[10px] font-sans text-slate-500">Son Değişiklik</div>
+                        <div className="mt-0.5 font-bold text-slate-900">
+                          {detail.git_meta.days_since_last_commit} gün önce
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 {/* Inspector Sub-Tabs */}
                 <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200 bg-slate-100/80 p-1">
@@ -366,7 +563,7 @@ export function ModulesView({
                   <div className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
                       <span>
-                        Bu modülün <strong>%{detail.risk_pct.toFixed(1)}</strong> risk skoruna en çok etki eden metrikler:
+                        Statik ML skoruna (<strong>%{(detail.static_risk_pct ?? detail.risk_pct).toFixed(1)}</strong>) en çok etki eden metrikler:
                       </span>
                       <div className="flex items-center gap-3">
                         <span className="inline-flex items-center gap-1 font-semibold text-rose-700">
@@ -432,7 +629,6 @@ export function ModulesView({
                 {/* SUB-TAB 2: WHAT-IF REFACTORING SIMULATOR */}
                 {subTab === 'whatif' && (
                   <div className="space-y-5">
-                    {/* Live Before -> After Comparison Banner */}
                     <div className="rounded-xl border border-slate-200 bg-slate-50/90 p-4">
                       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                         <div className="rounded-lg border border-slate-200 bg-white p-3.5 text-center">
@@ -479,7 +675,6 @@ export function ModulesView({
                         </div>
                       </div>
 
-                      {/* Multi-zone Risk Meter */}
                       <div className="mt-4">
                         <div className="relative h-3 w-full overflow-hidden rounded-full bg-gradient-to-r from-emerald-200 via-amber-200 to-rose-200">
                           <motion.div
@@ -502,7 +697,6 @@ export function ModulesView({
                       </div>
                     </div>
 
-                    {/* Preset Action Buttons */}
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
@@ -522,7 +716,6 @@ export function ModulesView({
                       </button>
                     </div>
 
-                    {/* 5 Metric Sliders */}
                     <div className="space-y-4">
                       {detail.what_if_sliders.map((spec) => {
                         const val = sliderValues[spec.feature] ?? spec.current_value;
@@ -572,7 +765,7 @@ export function ModulesView({
                   </div>
                 )}
 
-                {/* SUB-TAB 3: PYTHON AST DETAILS & ALL 21 METRICS */}
+                {/* SUB-TAB 3: POLYGLOT AST DETAILS & ALL 21 METRICS */}
                 {subTab === 'code' && (
                   <div className="space-y-5">
                     {detail.code_detail && (
@@ -604,7 +797,6 @@ export function ModulesView({
                           </div>
                         </div>
 
-                        {/* Refactoring Recommendations */}
                         <div className="space-y-2">
                           <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                             İyileştirme Önerileri
@@ -631,7 +823,6 @@ export function ModulesView({
                           })}
                         </div>
 
-                        {/* Functions Table */}
                         {detail.code_detail.functions.length > 0 && (
                           <div className="overflow-x-auto rounded-xl border border-slate-200">
                             <table className="w-full text-left text-xs">
@@ -669,7 +860,7 @@ export function ModulesView({
                       </>
                     )}
 
-                    {/* All Metric Measurements */}
+                    {/* All Metric Measurements (Raw vs Calibrated) */}
                     <div>
                       <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
                         Ölçülen Kod Metrikleri ({detail.all_metrics.length})
@@ -680,7 +871,8 @@ export function ModulesView({
                             <tr>
                               <th className="px-3.5 py-2 font-semibold">Metrik</th>
                               <th className="px-3.5 py-2 font-semibold">Açıklama</th>
-                              <th className="px-3.5 py-2 text-right font-semibold">Değer</th>
+                              <th className="px-3.5 py-2 text-right font-semibold">Ham Ölçüm</th>
+                              <th className="px-3.5 py-2 text-right font-semibold">Kalibre</th>
                               <th className="px-3.5 py-2 text-right font-semibold">Temiz Ref.</th>
                             </tr>
                           </thead>
@@ -691,6 +883,9 @@ export function ModulesView({
                                   {m.feature}
                                 </td>
                                 <td className="px-3.5 py-2 text-slate-600">{m.description_tr}</td>
+                                <td className="px-3.5 py-2 text-right font-mono-num text-slate-600">
+                                  {Number((m.raw_value ?? m.value).toFixed(2))}
+                                </td>
                                 <td className="px-3.5 py-2 text-right font-mono-num font-semibold text-slate-900">
                                   {Number(m.value.toFixed(2))}
                                 </td>
@@ -702,6 +897,17 @@ export function ModulesView({
                           </tbody>
                         </table>
                       </div>
+
+                      {detail.code_detail && detail.code_detail.source_code && (
+                        <div className="mt-4">
+                          <div className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                            Kaynak Kod Önizleme
+                          </div>
+                          <pre className="max-h-60 overflow-auto rounded-xl border border-slate-200 bg-slate-950 p-3.5 font-mono-num text-xs leading-relaxed text-slate-100">
+                            {detail.code_detail.source_code}
+                          </pre>
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}

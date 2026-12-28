@@ -1,17 +1,32 @@
-"""Multi-file Python (.py) and .zip archive static metric scanner for Revcode workspaces."""
+"""Multi-language source, .zip archive, and Git repository scanner for Revcode workspaces."""
 
 from __future__ import annotations
 
 import io
+import os
+import tempfile
 import zipfile
 from dataclasses import dataclass, field
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import Mapping, Sequence
 
+import numpy as np
 import pandas as pd
 
-from src.code_analyzer import PythonStaticAnalysisResult, analyze_python_file
+from src.code_analyzer import (
+    PythonStaticAnalysisResult,
+    analyze_source_file,
+    detect_language_from_filename,
+)
 from src.data_loader import PROMISE_FEATURE_COLUMNS
+from src.git_analyzer import (
+    GitFileProcessMetrics,
+    cleanup_temp_dir,
+    clone_shallow_git_repo,
+    compute_git_process_risk,
+    extract_git_metrics_from_repo,
+    is_remote_git_url,
+)
 
 IGNORED_PATH_PARTS: frozenset[str] = frozenset(
     {
@@ -25,12 +40,19 @@ IGNORED_PATH_PARTS: frozenset[str] = frozenset(
         ".mypy_cache",
         "dist",
         "build",
+        "target",
+        "out",
+        "bin",
+        "obj",
+        "vendor",
+        "third_party",
         "site-packages",
     }
 )
 
-MAX_ZIP_PYTHON_FILES = 250
-MAX_TOTAL_SOURCE_BYTES = 10 * 1024 * 1024  # 10 MB safety cap
+MAX_SCANNED_CODE_FILES = 250
+MAX_ZIP_PYTHON_FILES = MAX_SCANNED_CODE_FILES
+MAX_TOTAL_SOURCE_BYTES = 15 * 1024 * 1024  # 15 MB safety cap
 
 SAMPLE_REVCODE_PROJECT: dict[str, str] = {
     "checkout/order_orchestrator.py": '''"""Enterprise checkout orchestrator handling stock reservation, tiered promos, and tax rules."""
@@ -352,22 +374,269 @@ def format_release_digest(project_name: str, total_modules: int, high_risk_count
 ''',
 }
 
+# Rich 8-module polyglot showcase (Python + C++ + TypeScript + Java + Go) with realistic Git history
+SAMPLE_POLYGLOT_PROJECT: dict[str, str] = {
+    "analytics/legacy_report_sync.py": SAMPLE_REVCODE_PROJECT["analytics/legacy_report_sync.py"],
+    "engine/margin_risk_kernel.cpp": '''// Low-latency C++ margin & liquidation risk kernel
+#include <cmath>
+#include <vector>
+#include <string>
+
+struct Position {
+    std::string symbol;
+    double qty;
+    double entry_price;
+    double mark_price;
+    int leverage;
+    bool isolated;
+    bool hedged;
+};
+
+double evaluatePortfolioLiquidationRisk(
+    const std::vector<Position>& positions,
+    double wallet_balance,
+    double volatility_shock,
+    bool emergency_halt,
+    int tier_level
+) {
+    if (positions.empty() || wallet_balance <= 0.0) {
+        return emergency_halt ? 1.0 : 0.0;
+    }
+
+    double unrealized_pnl = 0.0;
+    double maintenance_req = 0.0;
+    int toxic_positions = 0;
+
+    for (const auto& pos : positions) {
+        if (pos.qty == 0.0 || pos.mark_price <= 0.0) {
+            continue;
+        }
+        double notional = std::abs(pos.qty) * pos.mark_price;
+        double delta = (pos.mark_price - pos.entry_price) * pos.qty;
+        unrealized_pnl += delta;
+
+        double base_mmr = 0.005;
+        if (pos.leverage > 50) {
+            base_mmr = 0.025;
+            toxic_positions++;
+        } else if (pos.leverage > 20) {
+            base_mmr = 0.012;
+        } else if (notional > 500000.0 && !pos.hedged) {
+            base_mmr = 0.015;
+        }
+
+        if (volatility_shock > 1.5 && !pos.isolated) {
+            base_mmr *= volatility_shock;
+            if (delta < -0.25 * wallet_balance) {
+                toxic_positions += 2;
+            }
+        }
+        maintenance_req += notional * base_mmr;
+    }
+
+    double equity = wallet_balance + unrealized_pnl;
+    if (tier_level == 3 && equity > 0.0) {
+        maintenance_req *= 0.92;
+    } else if (emergency_halt || equity <= 0.0) {
+        return 0.99;
+    }
+
+    double ratio = maintenance_req / std::max(equity, 1.0);
+    if (toxic_positions >= 3 && ratio > 0.70) {
+        ratio += 0.18;
+    }
+    return std::min(0.99, std::max(0.01, ratio));
+}
+''',
+    "web/checkout_state_machine.ts": '''// TypeScript checkout & 3DS payment state orchestrator
+export interface PaymentContext {
+  attemptCount: number;
+  amount: number;
+  currency: 'TRY' | 'USD' | 'EUR';
+  requires3DS: boolean;
+  riskFlags: string[];
+  fallbackAvailable: boolean;
+}
+
+export function resolveCheckoutTransition(
+  state: string,
+  event: string,
+  ctx: PaymentContext
+): { nextState: string; retryAfterMs: number; alertOps: boolean } {
+  if (ctx.amount <= 0 || state === 'TERMINATED') {
+    return { nextState: 'REJECTED', retryAfterMs: 0, alertOps: false };
+  }
+
+  if (ctx.riskFlags.includes('SANCTION_HIT') || ctx.riskFlags.includes('STOLEN_BIN')) {
+    return { nextState: 'COMPLIANCE_LOCK', retryAfterMs: 0, alertOps: true };
+  }
+
+  if (state === 'INITIATED') {
+    if (ctx.requires3DS || (ctx.currency !== 'TRY' && ctx.amount > 7500)) {
+      return { nextState: 'CHALLENGE_3DS', retryAfterMs: 0, alertOps: false };
+    }
+    return { nextState: 'AUTHORIZING', retryAfterMs: 0, alertOps: false };
+  }
+
+  if (state === 'CHALLENGE_3DS') {
+    if (event === 'OTP_VERIFIED') {
+      return { nextState: 'AUTHORIZING', retryAfterMs: 0, alertOps: false };
+    }
+    if (event === 'OTP_TIMEOUT' && ctx.attemptCount < 2) {
+      return { nextState: 'CHALLENGE_3DS', retryAfterMs: 1500, alertOps: false };
+    }
+    return { nextState: 'FAILED_3DS', retryAfterMs: 0, alertOps: ctx.attemptCount >= 3 };
+  }
+
+  if (state === 'AUTHORIZING' && event === 'UPSTREAM_TIMEOUT') {
+    if (ctx.fallbackAvailable && ctx.attemptCount < 3) {
+      return { nextState: 'FAILOVER_GATEWAY', retryAfterMs: 800 * ctx.attemptCount, alertOps: false };
+    }
+    return { nextState: 'MANUAL_RECONCILE', retryAfterMs: 5000, alertOps: true };
+  }
+
+  return { nextState: event === 'CAPTURED' ? 'SETTLED' : 'PENDING', retryAfterMs: 0, alertOps: false };
+}
+''',
+    "billing/InvoiceReconciliationService.java": '''package com.revcode.billing;
+
+import java.util.List;
+
+/**
+ * Standard Java enterprise invoice tax & withholding validator.
+ */
+public class InvoiceReconciliationService {
+
+    public double calculateNetPayable(
+            List<Double> lineAmounts,
+            double discountRate,
+            boolean withholdingApplicable,
+            String taxZone
+    ) {
+        if (lineAmounts == null || lineAmounts.isEmpty()) {
+            return 0.0;
+        }
+
+        double subtotal = 0.0;
+        for (Double line : lineAmounts) {
+            if (line != null && line > 0.0) {
+                subtotal += line;
+            }
+        }
+
+        double clampedDiscount = Math.max(0.0, Math.min(discountRate, 0.40));
+        double discounted = subtotal * (1.0 - clampedDiscount);
+
+        double vatRate = "EXPORT".equals(taxZone) ? 0.0 : 0.20;
+        double vatAmount = discounted * vatRate;
+        if (withholdingApplicable && vatAmount > 0.0) {
+            vatAmount *= 0.50;
+        }
+
+        return Math.round((discounted + vatAmount) * 100.0) / 100.0;
+    }
+}
+''',
+    "gateway/rate_limiter_proxy.go": '''package gateway
+
+// TokenBucketDecision evaluates per-tenant burst and sustained API quotas.
+func EvaluateRateLimit(tokens int, burstCap int, cost int, isInternal bool, degradedMode bool) (bool, int) {
+	if isInternal && !degradedMode {
+		return true, tokens
+	}
+	if cost <= 0 {
+		cost = 1
+	}
+	effectiveCap := burstCap
+	if degradedMode {
+		effectiveCap = burstCap / 2
+	}
+	if tokens > effectiveCap {
+		tokens = effectiveCap
+	}
+	if tokens >= cost {
+		return true, tokens - cost
+	}
+	return false, 0
+}
+''',
+    "checkout/order_orchestrator.py": SAMPLE_REVCODE_PROJECT["checkout/order_orchestrator.py"],
+    "engine/fast_ring_buffer.hpp": '''// Minimal lock-free single-producer ring buffer capacity helper
+#pragma once
+#include <cstddef>
+
+inline std::size_t nextRingSlot(std::size_t current, std::size_t capacity) {
+    if (capacity == 0) {
+        return 0;
+    }
+    return (current + 1) % capacity;
+}
+''',
+    "auth/token_guard.py": SAMPLE_REVCODE_PROJECT["auth/token_guard.py"],
+}
+
+
+def build_sample_polyglot_git_metrics() -> dict[str, GitFileProcessMetrics]:
+    """Build realistic Git evolution histories for the 8-module polyglot showcase project."""
+    specs = {
+        # (commits, authors, added, deleted, recent_30d, days_ago)
+        "analytics/legacy_report_sync.py": (34, 6, 980, 610, 8, 1.5),
+        "engine/margin_risk_kernel.cpp": (26, 5, 740, 420, 6, 2.0),
+        "checkout/order_orchestrator.py": (21, 4, 590, 310, 5, 4.0),
+        "web/checkout_state_machine.ts": (17, 4, 430, 215, 4, 5.5),
+        "billing/InvoiceReconciliationService.java": (6, 2, 180, 40, 1, 28.0),
+        "gateway/rate_limiter_proxy.go": (5, 2, 110, 25, 0, 45.0),
+        "auth/token_guard.py": (4, 1, 65, 12, 0, 62.0),
+        "engine/fast_ring_buffer.hpp": (2, 1, 28, 4, 0, 110.0),
+    }
+    out: dict[str, GitFileProcessMetrics] = {}
+    for mod_id, (commits, authors, added, deleted, recent, days_ago) in specs.items():
+        churn = added + deleted
+        prob, hotspot = compute_git_process_risk(
+            commit_count=commits,
+            unique_authors=authors,
+            churn_lines=churn,
+            recent_commits_30d=recent,
+            days_since_last_commit=days_ago,
+        )
+        out[mod_id] = GitFileProcessMetrics(
+            commit_count=commits,
+            unique_authors=authors,
+            added_lines=added,
+            deleted_lines=deleted,
+            churn_lines=churn,
+            recent_commits_30d=recent,
+            days_since_last_commit=days_ago,
+            is_hotspot=hotspot,
+            process_risk_probability=prob,
+        )
+    return out
+
 
 @dataclass
 class ScannedCodeProject:
-    """Extracted PROMISE metric matrix and per-file AST details from Python files or a .zip."""
+    """Extracted raw + language-calibrated PROMISE metrics, AST details, and optional Git process metrics."""
 
     X_metrics: pd.DataFrame
     module_ids: pd.Series
     code_details: dict[str, PythonStaticAnalysisResult]
     source_code_map: dict[str, str]
     skipped_files: list[str] = field(default_factory=list)
+    X_calibrated: pd.DataFrame | None = None
+    languages_map: dict[str, str] = field(default_factory=dict)
+    language_percentiles: dict[str, float] = field(default_factory=dict)
+    git_metrics_map: dict[str, GitFileProcessMetrics] = field(default_factory=dict)
 
 
-def _should_ignore_path(rel_path: str) -> bool:
-    """Check whether a relative archive path belongs to virtualenvs, caches, or non-py files."""
+def _should_ignore_path(rel_path: str, python_only: bool = False) -> bool:
+    """Check whether a relative path belongs to virtualenvs, caches, hidden folders, or unsupported files."""
     posix = PurePosixPath(rel_path.replace("\\", "/"))
-    if not posix.name.endswith(".py") or posix.name.startswith("."):
+    if posix.name.startswith("."):
+        return True
+    lang = detect_language_from_filename(posix.name)
+    if lang is None:
+        return True
+    if python_only and lang != "Python":
         return True
     for part in posix.parts:
         if part in IGNORED_PATH_PARTS or part.startswith("."):
@@ -375,20 +644,49 @@ def _should_ignore_path(rel_path: str) -> bool:
     return False
 
 
-def scan_python_sources(
+def _compute_within_language_percentiles(
+    module_ids: list[str],
+    languages_map: Mapping[str, str],
+    X_raw: pd.DataFrame,
+) -> dict[str, float]:
+    """Compute each file's relative complexity+volume percentile [0..100] within its own language group."""
+    by_lang: dict[str, list[tuple[str, float]]] = {}
+    for idx, mod_id in enumerate(module_ids):
+        lang = languages_map.get(mod_id, "Python")
+        vg = float(X_raw.iloc[idx].get("v(g)", 1.0))
+        vol = float(X_raw.iloc[idx].get("v", 1.0))
+        composite = vg * 0.65 + np.log1p(max(vol, 0.0)) * 0.35
+        by_lang.setdefault(lang, []).append((mod_id, float(composite)))
+
+    percentiles: dict[str, float] = {}
+    for _lang, items in by_lang.items():
+        if len(items) == 1:
+            percentiles[items[0][0]] = 50.0
+            continue
+        sorted_items = sorted(items, key=lambda pair: pair[1])
+        denom = max(len(sorted_items) - 1, 1)
+        for rank_i, (m_id, _) in enumerate(sorted_items):
+            percentiles[m_id] = round((rank_i / denom) * 100.0, 1)
+    return percentiles
+
+
+def scan_code_sources(
     files: Sequence[tuple[str, str]],
     skip_trivial_init: bool = True,
+    git_metrics_map: Mapping[str, GitFileProcessMetrics] | None = None,
 ) -> ScannedCodeProject:
     """
-    Extract all 21 NASA PROMISE metrics and Radon diagnostics across one or more Python files.
+    Extract raw and language-calibrated 21 NASA PROMISE metrics across polyglot source files.
     """
     if not files:
-        raise ValueError("Analiz için en az bir Python (.py) dosyası gereklidir.")
+        raise ValueError("Analiz için en az bir desteklenen kaynak kod dosyası gereklidir.")
 
-    rows: list[dict[str, float]] = []
+    raw_rows: list[dict[str, float]] = []
+    cal_rows: list[dict[str, float]] = []
     module_ids: list[str] = []
     code_details: dict[str, PythonStaticAnalysisResult] = {}
     source_map: dict[str, str] = {}
+    languages_map: dict[str, str] = {}
     skipped: list[str] = []
     total_bytes = 0
 
@@ -404,45 +702,123 @@ def scan_python_sources(
     ]
     effective_files = non_trivial_candidates if non_trivial_candidates else list(files)
 
-    for raw_name, source in effective_files[:MAX_ZIP_PYTHON_FILES]:
+    for raw_name, source in effective_files[:MAX_SCANNED_CODE_FILES]:
         clean_name = raw_name.replace("\\", "/").lstrip("/")
+        if detect_language_from_filename(clean_name) is None:
+            skipped.append(f"{clean_name} (desteklenmeyen dosya uzantısı)")
+            continue
+
         encoded_len = len(source.encode("utf-8", errors="ignore"))
         if total_bytes + encoded_len > MAX_TOTAL_SOURCE_BYTES:
-            skipped.append(f"{clean_name} (10 MB boyut sınırı aşıldı)")
+            skipped.append(f"{clean_name} (15 MB boyut sınırı aşıldı)")
             continue
         if not source.strip():
             skipped.append(f"{clean_name} (boş dosya)")
             continue
 
         try:
-            analysis = analyze_python_file(source_code=source, filename=clean_name)
+            analysis = analyze_source_file(
+                source_code=source,
+                filename=clean_name,
+                normalize_language=True,
+            )
         except ValueError as exc:
             skipped.append(f"{clean_name} ({exc})")
             continue
 
         total_bytes += encoded_len
         module_ids.append(clean_name)
-        rows.append({col: float(analysis.promise_metrics[col]) for col in PROMISE_FEATURE_COLUMNS})
+        raw_rows.append({col: float(analysis.promise_metrics[col]) for col in PROMISE_FEATURE_COLUMNS})
+        cal_rows.append(
+            {col: float(analysis.calibrated_promise_metrics[col]) for col in PROMISE_FEATURE_COLUMNS}
+        )
         code_details[clean_name] = analysis
         source_map[clean_name] = source
+        languages_map[clean_name] = analysis.language
 
-    if not rows:
+    if not raw_rows:
         detail = f" Atlanan dosyalar: {'; '.join(skipped[:3])}" if skipped else ""
-        raise ValueError(f"Geçerli Python kaynak kodu analiz edilemedi.{detail}")
+        raise ValueError(f"Geçerli kaynak kod dosyası analiz edilemedi.{detail}")
 
-    X_df = pd.DataFrame(rows, columns=PROMISE_FEATURE_COLUMNS)
+    X_raw_df = pd.DataFrame(raw_rows, columns=PROMISE_FEATURE_COLUMNS)
+    X_cal_df = pd.DataFrame(cal_rows, columns=PROMISE_FEATURE_COLUMNS)
     mod_series = pd.Series(module_ids, name="module_id")
+    lang_pcts = _compute_within_language_percentiles(module_ids, languages_map, X_raw_df)
+
+    matched_git: dict[str, GitFileProcessMetrics] = {}
+    if git_metrics_map:
+        for m_id in module_ids:
+            if m_id in git_metrics_map:
+                matched_git[m_id] = git_metrics_map[m_id]
+
     return ScannedCodeProject(
-        X_metrics=X_df,
+        X_metrics=X_raw_df,
         module_ids=mod_series,
         code_details=code_details,
         source_code_map=source_map,
         skipped_files=skipped,
+        X_calibrated=X_cal_df,
+        languages_map=languages_map,
+        language_percentiles=lang_pcts,
+        git_metrics_map=matched_git,
     )
 
 
+def scan_python_sources(
+    files: Sequence[tuple[str, str]],
+    skip_trivial_init: bool = True,
+) -> ScannedCodeProject:
+    """Backwards-compatible entrypoint scanning Python or polyglot `(filename, source)` pairs."""
+    return scan_code_sources(files=files, skip_trivial_init=skip_trivial_init)
+
+
+def _extract_git_from_zip_if_present(
+    zf: zipfile.ZipFile,
+    common_root: str | None,
+) -> dict[str, GitFileProcessMetrics]:
+    """If the uploaded .zip includes a `.git/` directory, extract safely and read Git process metrics."""
+    has_git_head = any(
+        ".git/HEAD" in i.filename.replace("\\", "/") for i in zf.infolist()
+    )
+    if not has_git_head:
+        return {}
+
+    tmp_dir = Path(tempfile.mkdtemp(prefix="revcode_zipgit_"))
+    try:
+        total_extracted = 0
+        max_extract_bytes = 60 * 1024 * 1024
+        resolved_root = tmp_dir.resolve()
+
+        for info in zf.infolist():
+            rel = info.filename.replace("\\", "/").lstrip("/")
+            if not rel or ".." in PurePosixPath(rel).parts:
+                continue
+            target = (tmp_dir / rel).resolve()
+            if resolved_root != target and resolved_root not in target.parents:
+                continue
+            if info.is_dir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            if total_extracted + info.file_size > max_extract_bytes:
+                break
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(zf.read(info))
+            total_extracted += info.file_size
+
+        repo_dir = (tmp_dir / common_root.rstrip("/")) if common_root else tmp_dir
+        if not (repo_dir / ".git").exists():
+            # Fallback: locate first nested `.git`
+            git_dirs = list(tmp_dir.rglob(".git"))
+            if not git_dirs:
+                return {}
+            repo_dir = git_dirs[0].parent
+        return extract_git_metrics_from_repo(repo_dir)
+    finally:
+        cleanup_temp_dir(tmp_dir)
+
+
 def scan_zip_archive(zip_bytes: bytes) -> ScannedCodeProject:
-    """Safely extract and analyze Python (.py) files in memory from a .zip archive."""
+    """Safely extract and analyze polyglot source files (and optional `.git/` history) from a .zip archive."""
     try:
         zf = zipfile.ZipFile(io.BytesIO(zip_bytes))
     except zipfile.BadZipFile as exc:
@@ -451,22 +827,24 @@ def scan_zip_archive(zip_bytes: bytes) -> ScannedCodeProject:
     collected: list[tuple[str, str]] = []
     skipped: list[str] = []
     running_bytes = 0
+    git_map: dict[str, GitFileProcessMetrics] = {}
 
     with zf:
         infos = [i for i in zf.infolist() if not i.is_dir()]
-        # Strip common single top-level root directory in GitHub-style zip downloads
         valid_paths = [i.filename.replace("\\", "/") for i in infos if not _should_ignore_path(i.filename)]
         common_root: str | None = None
-        if len(valid_paths) > 1:
+        if len(valid_paths) >= 1:
             first_parts = {PurePosixPath(p).parts[0] for p in valid_paths if len(PurePosixPath(p).parts) > 1}
             if len(first_parts) == 1 and all(len(PurePosixPath(p).parts) > 1 for p in valid_paths):
                 common_root = next(iter(first_parts)) + "/"
 
+        git_map = _extract_git_from_zip_if_present(zf, common_root=common_root)
+
         for info in infos:
             if _should_ignore_path(info.filename):
                 continue
-            if len(collected) >= MAX_ZIP_PYTHON_FILES:
-                skipped.append(f"{info.filename} (maksimum {MAX_ZIP_PYTHON_FILES} dosya sınırı)")
+            if len(collected) >= MAX_SCANNED_CODE_FILES:
+                skipped.append(f"{info.filename} (maksimum {MAX_SCANNED_CODE_FILES} dosya sınırı)")
                 continue
             if info.file_size > 1_500_000 or (running_bytes + info.file_size) > MAX_TOTAL_SOURCE_BYTES:
                 skipped.append(f"{info.filename} (dosya boyut sınırı aşıldı)")
@@ -481,11 +859,87 @@ def scan_zip_archive(zip_bytes: bytes) -> ScannedCodeProject:
             collected.append((rel_name, text))
 
     if not collected:
-        raise ValueError("Yüklenen .zip arşivinde analiz edilebilir Python (.py) dosyası bulunamadı.")
+        raise ValueError(
+            "Yüklenen .zip arşivinde analiz edilebilir kaynak kod dosyası "
+            "(.py, .c, .cpp, .java, .ts, .js, .go, .cs vb.) bulunamadı."
+        )
 
-    scanned = scan_python_sources(collected)
+    scanned = scan_code_sources(collected, git_metrics_map=git_map)
     scanned.skipped_files.extend(skipped)
     return scanned
+
+
+def scan_local_directory(dir_path: Path) -> ScannedCodeProject:
+    """Scan a local project directory for polyglot source files and Git process history."""
+    resolved = dir_path.expanduser().resolve()
+    if not resolved.exists() or not resolved.is_dir():
+        raise ValueError(f"Belirtilen klasör bulunamadı: {dir_path}")
+
+    collected: list[tuple[str, str]] = []
+    skipped: list[str] = []
+    running_bytes = 0
+
+    for root, dirs, files in os.walk(resolved):
+        dirs[:] = [d for d in sorted(dirs) if d not in IGNORED_PATH_PARTS and not d.startswith(".")]
+        for fname in sorted(files):
+            full_p = Path(root) / fname
+            rel_p = full_p.relative_to(resolved).as_posix()
+            if _should_ignore_path(rel_p):
+                continue
+            if len(collected) >= MAX_SCANNED_CODE_FILES:
+                skipped.append(f"{rel_p} (maksimum {MAX_SCANNED_CODE_FILES} dosya sınırı)")
+                continue
+            try:
+                f_size = full_p.stat().st_size
+            except OSError:
+                continue
+            if f_size > 1_500_000 or (running_bytes + f_size) > MAX_TOTAL_SOURCE_BYTES:
+                skipped.append(f"{rel_p} (dosya boyut sınırı aşıldı)")
+                continue
+            try:
+                text = full_p.read_text(encoding="utf-8", errors="replace")
+            except OSError as exc:
+                skipped.append(f"{rel_p} ({exc})")
+                continue
+            running_bytes += f_size
+            collected.append((rel_p, text))
+
+    if not collected:
+        raise ValueError("Klasörde analiz edilebilir kaynak kod dosyası bulunamadı.")
+
+    git_map = extract_git_metrics_from_repo(resolved)
+    scanned = scan_code_sources(collected, git_metrics_map=git_map)
+    scanned.skipped_files.extend(skipped)
+    return scanned
+
+
+def scan_git_target(target: str) -> tuple[ScannedCodeProject, str]:
+    """
+    Scan either a remote HTTPS Git URL (via shallow history clone) or a local directory path.
+
+    Returns `(scanned_project, human_readable_source_label)`.
+    """
+    cleaned = target.strip()
+    if not cleaned:
+        raise ValueError("Lütfen bir GitHub/GitLab HTTPS adresi veya yerel proje klasör yolu girin.")
+
+    if is_remote_git_url(cleaned):
+        tmp_dir, slug = clone_shallow_git_repo(cleaned, depth=150)
+        try:
+            scanned = scan_local_directory(tmp_dir)
+            lang_cnt = len(set(scanned.languages_map.values()))
+            git_tag = "Git Geçmişi Dahil" if scanned.git_metrics_map else "Statik Tarama"
+            label = f"{slug} ({len(scanned.module_ids)} modül • {lang_cnt} dil • {git_tag})"
+            return scanned, label
+        finally:
+            cleanup_temp_dir(tmp_dir)
+
+    local_path = Path(cleaned)
+    scanned = scan_local_directory(local_path)
+    lang_cnt = len(set(scanned.languages_map.values()))
+    git_tag = "Git Geçmişi Dahil" if scanned.git_metrics_map else "Yerel Klasör"
+    label = f"{local_path.resolve().name} ({len(scanned.module_ids)} modül • {lang_cnt} dil • {git_tag})"
+    return scanned, label
 
 
 def align_scanned_metrics_to_engine(

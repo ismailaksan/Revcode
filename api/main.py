@@ -1,9 +1,9 @@
-"""FastAPI application serving Revcode inference, SHAP explainability, What-If, and Studio APIs."""
+"""FastAPI application serving Revcode polyglot code analysis, Git process fusion, SHAP, What-If, and Studio APIs."""
 
 from __future__ import annotations
 
 import io
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
@@ -15,7 +15,12 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from src.code_analyzer import PythonStaticAnalysisResult
+from src.code_analyzer import (
+    LANGUAGE_VERBOSITY_FACTORS,
+    SUPPORTED_CODE_EXTENSIONS,
+    PythonStaticAnalysisResult,
+    detect_language_from_filename,
+)
 from src.data_loader import (
     METRIC_DESCRIPTIONS_TR,
     PROMISE_FEATURE_COLUMNS,
@@ -31,6 +36,7 @@ from src.explainability import (
     explain_single_module,
     simulate_what_if_risk,
 )
+from src.git_analyzer import GitFileProcessMetrics, fuse_static_and_git_risk
 from src.modeling import (
     ImbalanceStrategy,
     assign_risk_tier,
@@ -46,32 +52,43 @@ from src.pretrained import (
     load_or_create_nasa_core_bundle,
 )
 from src.project_scanner import (
+    SAMPLE_POLYGLOT_PROJECT,
     SAMPLE_REVCODE_PROJECT,
+    ScannedCodeProject,
     align_scanned_metrics_to_engine,
-    scan_python_sources,
+    build_sample_polyglot_git_metrics,
+    scan_code_sources,
+    scan_git_target,
     scan_zip_archive,
 )
 
-FRONTEND_DIST_DIR = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+REPO_ROOT_DIR = Path(__file__).resolve().parent.parent
+FRONTEND_DIST_DIR = REPO_ROOT_DIR / "frontend" / "dist"
 
 
 @dataclass
 class ActiveWorkspace:
-    """In-memory state of the currently analyzed code repository or metrics CSV."""
+    """In-memory state of the currently analyzed polyglot code repository, Git target, or metrics CSV."""
 
     source_label: str
-    source_kind: Literal["python_code", "metrics_csv"]
+    source_kind: Literal["python_code", "polyglot_code", "metrics_csv"]
     scoring_engine: EngineBundle
     engine_fallback_notice: str | None
     module_ids: pd.Series
     X_aligned: pd.DataFrame
     y_actual: pd.Series | None
     probabilities: np.ndarray
+    static_probabilities: np.ndarray
     matched_features: list[str]
     imputed_features: list[str]
     skipped_files: list[str]
     code_details: dict[str, PythonStaticAnalysisResult]
     source_code_map: dict[str, str]
+    X_raw_promise: pd.DataFrame | None = None
+    X_calibrated_promise: pd.DataFrame | None = None
+    languages_map: dict[str, str] = field(default_factory=dict)
+    language_percentiles: dict[str, float] = field(default_factory=dict)
+    git_metrics_map: dict[str, GitFileProcessMetrics] = field(default_factory=dict)
 
 
 @dataclass
@@ -83,11 +100,19 @@ class StagedStudioDataset:
 
 
 class SettingsPatchRequest(BaseModel):
-    """Payload for updating decision threshold, QA budget, or active prediction engine."""
+    """Payload for updating decision threshold, QA budget, active engine, or polyglot/Git normalization."""
 
     decision_threshold: float | None = Field(default=None, ge=0.05, le=0.95)
     qa_budget_pct: int | None = Field(default=None, ge=5, le=50)
     active_engine_mode: Literal["nasa_core", "custom"] | None = None
+    language_normalization: bool | None = None
+    git_weight: float | None = Field(default=None, ge=0.0, le=0.60)
+
+
+class GitAnalyzeRequest(BaseModel):
+    """Payload for scanning a remote HTTPS Git repository URL or local directory path."""
+
+    target: str = Field(min_length=1, max_length=512)
 
 
 class WhatIfRequest(BaseModel):
@@ -117,6 +142,8 @@ class RevcodeStateStore:
         self.active_engine_mode: Literal["nasa_core", "custom"] = "nasa_core"
         self.decision_threshold: float = 0.50
         self.qa_budget_pct: int = 20
+        self.language_normalization: bool = True
+        self.git_weight: float = 0.28
         self.workspace: ActiveWorkspace | None = None
         self.studio_staged: StagedStudioDataset | None = None
 
@@ -137,8 +164,8 @@ store = RevcodeStateStore()
 
 app = FastAPI(
     title="Revcode API",
-    description="Code risk prediction, SHAP explainability, and What-If refactoring engine.",
-    version="2.0.0",
+    description="Polyglot code risk prediction, language calibration, Git process fusion, SHAP, and What-If engine.",
+    version="2.1.0",
 )
 
 app.add_middleware(
@@ -214,6 +241,9 @@ def _serialize_engine_payload(bundle: EngineBundle) -> dict[str, Any]:
         ),
         "decision_threshold": th,
         "qa_budget_pct": budget,
+        "language_normalization": store.language_normalization,
+        "git_weight": store.git_weight,
+        "supported_extensions": sorted(SUPPORTED_CODE_EXTENSIONS.keys()),
         "corpus_repos": [asdict(r) for r in bundle.corpus_repos],
         "comparison": bundle.comparison_df.round(4).to_dict(orient="records"),
         "threshold_metrics": {
@@ -254,13 +284,30 @@ def _serialize_engine_payload(bundle: EngineBundle) -> dict[str, Any]:
     }
 
 
+def _serialize_git_meta(gm: GitFileProcessMetrics | None) -> dict[str, Any] | None:
+    if gm is None:
+        return None
+    return {
+        "commit_count": gm.commit_count,
+        "unique_authors": gm.unique_authors,
+        "added_lines": gm.added_lines,
+        "deleted_lines": gm.deleted_lines,
+        "churn_lines": gm.churn_lines,
+        "recent_commits_30d": gm.recent_commits_30d,
+        "days_since_last_commit": gm.days_since_last_commit,
+        "is_hotspot": gm.is_hotspot,
+        "process_risk_pct": round(gm.process_risk_probability * 100.0, 2),
+    }
+
+
 def _serialize_workspace(ws: ActiveWorkspace | None) -> dict[str, Any]:
-    """Serialize the analyzed workspace modules, risk tiers, and summary KPIs."""
+    """Serialize the analyzed workspace modules, languages, Git hotspots, risk tiers, and summary KPIs."""
     if ws is None:
         return {"has_workspace": False}
 
     th = store.decision_threshold
     probs = ws.probabilities
+    static_probs = ws.static_probabilities
     tiers = assign_risk_tier(probs)
     n_total = len(probs)
 
@@ -272,28 +319,48 @@ def _serialize_workspace(ws: ActiveWorkspace | None) -> dict[str, Any]:
 
     order = np.argsort(-probs, kind="mergesort")
     modules_payload: list[dict[str, Any]] = []
+    lang_buckets: dict[str, list[float]] = {}
+    hotspot_cnt = 0
+
+    # Display raw measured LOC/v(g)/effort when available so developers always see true file measurements
+    display_df = ws.X_raw_promise if ws.X_raw_promise is not None else ws.X_aligned
 
     for rank_idx, row_idx_np in enumerate(order, start=1):
         r_idx = int(row_idx_np)
         mod_id = str(ws.module_ids.iloc[r_idx])
         prob = float(probs[r_idx])
+        s_prob = float(static_probs[r_idx])
+        raw_row = display_df.iloc[r_idx]
         row_metrics = {col: round(float(ws.X_aligned.iloc[r_idx][col]), 3) for col in ws.X_aligned.columns}
+
+        lang = ws.languages_map.get(mod_id) or detect_language_from_filename(mod_id) or "Tablosal"
+        lang_buckets.setdefault(lang, []).append(prob * 100.0)
+        gm = ws.git_metrics_map.get(mod_id)
+        if gm is not None and gm.is_hotspot:
+            hotspot_cnt += 1
 
         item: dict[str, Any] = {
             "rank": rank_idx,
             "row_index": r_idx,
             "module_id": mod_id,
+            "language": lang,
+            "language_verbosity": float(LANGUAGE_VERBOSITY_FACTORS.get(lang, 1.0)),
+            "language_percentile": ws.language_percentiles.get(mod_id),
             "risk_pct": round(prob * 100.0, 2),
+            "static_risk_pct": round(s_prob * 100.0, 2),
+            "git_risk_pct": round(gm.process_risk_probability * 100.0, 2) if gm is not None else None,
+            "is_hotspot": bool(gm.is_hotspot) if gm is not None else False,
             "risk_probability": round(prob, 4),
             "risk_tier": tiers[r_idx],
             "flagged_at_threshold": bool(prob >= th),
             "actual_defect": (
                 bool(int(ws.y_actual.iloc[r_idx]) == 1) if ws.y_actual is not None else None
             ),
-            "loc": round(float(row_metrics.get("loc", 0.0)), 1) if "loc" in row_metrics else None,
-            "vg": round(float(row_metrics.get("v(g)", 0.0)), 1) if "v(g)" in row_metrics else None,
-            "effort": round(float(row_metrics.get("e", 0.0)), 1) if "e" in row_metrics else None,
+            "loc": round(float(raw_row.get("loc", 0.0)), 1) if "loc" in raw_row else None,
+            "vg": round(float(raw_row.get("v(g)", 0.0)), 1) if "v(g)" in raw_row else None,
+            "effort": round(float(raw_row.get("e", 0.0)), 1) if "e" in raw_row else None,
             "metrics": row_metrics,
+            "git_meta": _serialize_git_meta(gm),
         }
 
         if mod_id in ws.code_details:
@@ -307,6 +374,16 @@ def _serialize_workspace(ws: ActiveWorkspace | None) -> dict[str, Any]:
             }
         modules_payload.append(item)
 
+    language_breakdown = [
+        {
+            "language": lang_name,
+            "count": len(scores),
+            "avg_risk_pct": round(float(np.mean(scores)), 1),
+            "verbosity_factor": float(LANGUAGE_VERBOSITY_FACTORS.get(lang_name, 1.0)),
+        }
+        for lang_name, scores in sorted(lang_buckets.items(), key=lambda kv: (-len(kv[1]), kv[0]))
+    ]
+
     return {
         "has_workspace": True,
         "source_label": ws.source_label,
@@ -315,6 +392,11 @@ def _serialize_workspace(ws: ActiveWorkspace | None) -> dict[str, Any]:
         "engine_used_model": ws.scoring_engine.model_name,
         "engine_fallback_notice": ws.engine_fallback_notice,
         "decision_threshold": th,
+        "language_normalization": store.language_normalization,
+        "git_weight": store.git_weight,
+        "has_git_metrics": len(ws.git_metrics_map) > 0,
+        "hotspot_count": hotspot_cnt,
+        "language_breakdown": language_breakdown,
         "total_modules": n_total,
         "high_risk_count": high_cnt,
         "medium_risk_count": med_cnt,
@@ -330,18 +412,21 @@ def _serialize_workspace(ws: ActiveWorkspace | None) -> dict[str, Any]:
     }
 
 
-def _activate_code_scan_workspace(
+def _activate_scanned_code_workspace(
     source_label: str,
-    X_promise: pd.DataFrame,
-    module_ids: pd.Series,
-    code_details: dict[str, PythonStaticAnalysisResult],
-    source_code_map: dict[str, str],
-    skipped_files: list[str],
+    scanned: ScannedCodeProject,
 ) -> ActiveWorkspace:
-    """Score extracted Python AST metrics using the active engine (with <50% custom fallback)."""
+    """
+    Score polyglot AST metrics using the active engine, applying optional language calibration
+    and optional Git process risk fusion.
+    """
+    X_raw = scanned.X_metrics
+    X_cal = scanned.X_calibrated if scanned.X_calibrated is not None else X_raw
+    X_selected = X_cal if store.language_normalization else X_raw
+
     candidate_engine = store.active_bundle
     X_aligned, overlap = align_scanned_metrics_to_engine(
-        X_promise=X_promise,
+        X_promise=X_selected,
         engine_features=candidate_engine.feature_columns,
         engine_medians=candidate_engine.feature_medians,
     )
@@ -350,13 +435,13 @@ def _activate_code_scan_workspace(
     if overlap < 0.50 and not candidate_engine.is_pretrained:
         scoring_engine = store.nasa_core
         X_aligned, _ = align_scanned_metrics_to_engine(
-            X_promise=X_promise,
+            X_promise=X_selected,
             engine_features=scoring_engine.feature_columns,
             engine_medians=scoring_engine.feature_medians,
         )
         fallback_notice = (
             f"Aktif özel modeliniz ({candidate_engine.engine_title}) kaynak koddan çıkarılamayan "
-            "sütunlar içerdiği için Python kod taramasında Revcode NASA Core motoru kullanıldı."
+            "sütunlar içerdiği için kod taramasında Revcode NASA Core motoru kullanıldı."
         )
         matched = list(scoring_engine.feature_columns)
         imputed: list[str] = []
@@ -366,47 +451,64 @@ def _activate_code_scan_workspace(
         matched = [f for f in scoring_engine.feature_columns if f.lower() in promise_low]
         imputed = [f for f in scoring_engine.feature_columns if f.lower() not in promise_low]
 
-    probs = scoring_engine.pipeline.predict_proba(X_aligned)[:, 1]
+    static_probs = scoring_engine.pipeline.predict_proba(X_aligned)[:, 1]
+    mod_list = [str(m) for m in scanned.module_ids]
+    fused_probs = fuse_static_and_git_risk(
+        static_probabilities=static_probs,
+        module_ids=mod_list,
+        git_metrics_map=scanned.git_metrics_map,
+        git_weight=store.git_weight,
+    )
+
+    distinct_langs = set(scanned.languages_map.values())
+    kind: Literal["python_code", "polyglot_code"] = (
+        "polyglot_code" if (len(distinct_langs) > 1 or (distinct_langs and distinct_langs != {"Python"})) else "python_code"
+    )
 
     ws = ActiveWorkspace(
         source_label=source_label,
-        source_kind="python_code",
+        source_kind=kind,
         scoring_engine=scoring_engine,
         engine_fallback_notice=fallback_notice,
-        module_ids=module_ids,
+        module_ids=scanned.module_ids,
         X_aligned=X_aligned,
         y_actual=None,
-        probabilities=probs,
+        probabilities=fused_probs,
+        static_probabilities=static_probs,
         matched_features=matched,
         imputed_features=imputed,
-        skipped_files=skipped_files,
-        code_details=code_details,
-        source_code_map=source_code_map,
+        skipped_files=scanned.skipped_files,
+        code_details=scanned.code_details,
+        source_code_map=scanned.source_code_map,
+        X_raw_promise=X_raw,
+        X_calibrated_promise=X_cal,
+        languages_map=dict(scanned.languages_map),
+        language_percentiles=dict(scanned.language_percentiles),
+        git_metrics_map=dict(scanned.git_metrics_map),
     )
     store.workspace = ws
     return ws
 
 
 def _rescore_workspace_if_compatible() -> None:
-    """Re-run predictions on the loaded workspace when the active prediction engine switches."""
+    """Re-run predictions on the loaded workspace when engine, language normalization, or Git weight changes."""
     ws = store.workspace
     if ws is None:
         return
 
-    if ws.source_kind == "python_code":
-        raw_rows = [
-            {col: float(ws.code_details[str(m_id)].promise_metrics[col]) for col in PROMISE_FEATURE_COLUMNS}
-            for m_id in ws.module_ids
-        ]
-        X_promise = pd.DataFrame(raw_rows, columns=PROMISE_FEATURE_COLUMNS)
-        _activate_code_scan_workspace(
-            source_label=ws.source_label,
-            X_promise=X_promise,
+    if ws.source_kind in ("python_code", "polyglot_code") and ws.X_raw_promise is not None:
+        reconstructed = ScannedCodeProject(
+            X_metrics=ws.X_raw_promise,
+            X_calibrated=ws.X_calibrated_promise if ws.X_calibrated_promise is not None else ws.X_raw_promise,
             module_ids=ws.module_ids,
             code_details=ws.code_details,
             source_code_map=ws.source_code_map,
             skipped_files=ws.skipped_files,
+            languages_map=ws.languages_map,
+            language_percentiles=ws.language_percentiles,
+            git_metrics_map=ws.git_metrics_map,
         )
+        _activate_scanned_code_workspace(source_label=ws.source_label, scanned=reconstructed)
     else:
         target_engine = store.active_bundle
         try:
@@ -419,7 +521,9 @@ def _rescore_workspace_if_compatible() -> None:
             ws.X_aligned = inf.X_aligned
             ws.matched_features = inf.matched_features
             ws.imputed_features = inf.imputed_features
-            ws.probabilities = target_engine.pipeline.predict_proba(inf.X_aligned)[:, 1]
+            probs = target_engine.pipeline.predict_proba(inf.X_aligned)[:, 1]
+            ws.static_probabilities = probs
+            ws.probabilities = probs
             ws.engine_fallback_notice = None
         except ValueError:
             ws.engine_fallback_notice = (
@@ -441,20 +545,26 @@ def get_active_engine() -> dict[str, Any]:
 
 @app.patch("/api/settings")
 def update_settings(payload: SettingsPatchRequest) -> dict[str, Any]:
-    """Update decision threshold, QA inspection budget, or switch between NASA Core and Studio model."""
-    engine_switched = False
+    """Update decision threshold, QA budget, active engine, language normalization, or Git fusion weight."""
+    rescore_needed = False
     if payload.decision_threshold is not None:
         store.decision_threshold = round(float(payload.decision_threshold), 2)
     if payload.qa_budget_pct is not None:
         store.qa_budget_pct = int(payload.qa_budget_pct)
+    if payload.language_normalization is not None and payload.language_normalization != store.language_normalization:
+        store.language_normalization = bool(payload.language_normalization)
+        rescore_needed = True
+    if payload.git_weight is not None and abs(payload.git_weight - store.git_weight) > 1e-4:
+        store.git_weight = round(float(payload.git_weight), 2)
+        rescore_needed = True
     if payload.active_engine_mode is not None:
         if payload.active_engine_mode == "custom" and store.custom_bundle is None:
             raise HTTPException(status_code=400, detail="Henüz eğitilmiş özel bir model bulunmuyor.")
         if store.active_engine_mode != payload.active_engine_mode:
             store.active_engine_mode = payload.active_engine_mode
-            engine_switched = True
+            rescore_needed = True
 
-    if engine_switched:
+    if rescore_needed:
         _rescore_workspace_if_compatible()
 
     return {
@@ -478,16 +588,41 @@ def clear_workspace() -> dict[str, Any]:
 
 @app.post("/api/analyze/sample-project")
 def analyze_sample_python_project() -> dict[str, Any]:
-    """Scan the built-in 6-module Python e-commerce project for instant portfolio demonstration."""
-    scanned = scan_python_sources(list(SAMPLE_REVCODE_PROJECT.items()))
-    ws = _activate_code_scan_workspace(
+    """Scan the built-in 6-module Python e-commerce project."""
+    scanned = scan_code_sources(list(SAMPLE_REVCODE_PROJECT.items()))
+    ws = _activate_scanned_code_workspace(
         source_label="revcode-commerce-core (6 Python Modülü)",
-        X_promise=scanned.X_metrics,
-        module_ids=scanned.module_ids,
-        code_details=scanned.code_details,
-        source_code_map=scanned.source_code_map,
-        skipped_files=scanned.skipped_files,
+        scanned=scanned,
     )
+    return _serialize_workspace(ws)
+
+
+@app.post("/api/analyze/sample-polyglot")
+def analyze_sample_polyglot_project() -> dict[str, Any]:
+    """Scan the built-in 8-module polyglot (Python, C++, TypeScript, Java, Go) + Git history showcase."""
+    git_map = build_sample_polyglot_git_metrics()
+    scanned = scan_code_sources(
+        list(SAMPLE_POLYGLOT_PROJECT.items()),
+        git_metrics_map=git_map,
+    )
+    ws = _activate_scanned_code_workspace(
+        source_label="revcode-polyglot-fintech (8 Modül • 5 Dil • Git Geçmişi Dahil)",
+        scanned=scanned,
+    )
+    return _serialize_workspace(ws)
+
+
+@app.post("/api/analyze/git")
+def analyze_git_repository(payload: GitAnalyzeRequest) -> dict[str, Any]:
+    """Scan a remote HTTPS Git repository URL or a local project folder (with automatic `.` repo shortcut)."""
+    raw_target = payload.target.strip()
+    effective_target = str(REPO_ROOT_DIR) if raw_target in (".", "./", "self", "revcode") else raw_target
+    try:
+        scanned, label = scan_git_target(effective_target)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    ws = _activate_scanned_code_workspace(source_label=label, scanned=scanned)
     return _serialize_workspace(ws)
 
 
@@ -526,6 +661,7 @@ def analyze_sample_metrics_csv() -> dict[str, Any]:
         X_aligned=inf.X_aligned,
         y_actual=None,
         probabilities=probs,
+        static_probabilities=probs,
         matched_features=inf.matched_features,
         imputed_features=inf.imputed_features,
         skipped_files=[],
@@ -538,46 +674,47 @@ def analyze_sample_metrics_csv() -> dict[str, Any]:
 
 @app.post("/api/analyze/code")
 async def analyze_uploaded_code(files: list[UploadFile] = File(...)) -> dict[str, Any]:
-    """Analyze single/multiple .py files or a .zip project archive."""
+    """Analyze single/multiple polyglot source files (.py, .cpp, .ts, .java, .go, .cs, ...) or a .zip archive."""
     if not files:
-        raise HTTPException(status_code=400, detail="Lütfen en az bir .py veya .zip dosyası yükleyin.")
+        raise HTTPException(status_code=400, detail="Lütfen en az bir kaynak kod veya .zip dosyası yükleyin.")
 
     try:
         if len(files) == 1 and (files[0].filename or "").lower().endswith(".zip"):
             raw_zip = await files[0].read()
             scanned = scan_zip_archive(raw_zip)
-            label = f"{files[0].filename} ({len(scanned.module_ids)} Python modülü)"
+            langs = sorted(set(scanned.languages_map.values()))
+            lang_desc = langs[0] if len(langs) == 1 else f"{len(langs)} Dil"
+            git_suffix = " • Git Geçmişi Dahil" if scanned.git_metrics_map else ""
+            label = f"{files[0].filename} ({len(scanned.module_ids)} modül • {lang_desc}{git_suffix})"
         else:
-            py_pairs: list[tuple[str, str]] = []
+            code_pairs: list[tuple[str, str]] = []
+            merged_git: dict[str, GitFileProcessMetrics] = {}
             for uf in files:
                 fname = uf.filename or "module.py"
                 if fname.lower().endswith(".zip"):
                     raw_zip = await uf.read()
                     zip_scanned = scan_zip_archive(raw_zip)
+                    merged_git.update(zip_scanned.git_metrics_map)
                     for m_id, src in zip_scanned.source_code_map.items():
-                        py_pairs.append((m_id, src))
-                elif fname.lower().endswith(".py"):
+                        code_pairs.append((m_id, src))
+                elif detect_language_from_filename(fname) is not None:
                     content = (await uf.read()).decode("utf-8", errors="replace")
-                    py_pairs.append((fname, content))
-            if not py_pairs:
-                raise ValueError("Yüklenen dosyalar arasında .py veya .zip uzantılı kaynak bulunamadı.")
-            scanned = scan_python_sources(py_pairs)
+                    code_pairs.append((fname, content))
+            if not code_pairs:
+                raise ValueError(
+                    "Desteklenen bir kaynak kod dosyası (.py, .c, .cpp, .h, .java, .ts, .tsx, .js, .go, .cs, .rs, .kt, .php, .rb) veya .zip bulunamadı."
+                )
+            scanned = scan_code_sources(code_pairs, git_metrics_map=merged_git)
+            langs = sorted(set(scanned.languages_map.values()))
             label = (
-                files[0].filename or "module.py"
-                if len(py_pairs) == 1
-                else f"{len(py_pairs)} Python Modülü"
+                files[0].filename or "module"
+                if len(code_pairs) == 1
+                else f"{len(code_pairs)} Modül ({', '.join(langs[:3])})"
             )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    ws = _activate_code_scan_workspace(
-        source_label=label,
-        X_promise=scanned.X_metrics,
-        module_ids=scanned.module_ids,
-        code_details=scanned.code_details,
-        source_code_map=scanned.source_code_map,
-        skipped_files=scanned.skipped_files,
-    )
+    ws = _activate_scanned_code_workspace(source_label=label, scanned=scanned)
     return _serialize_workspace(ws)
 
 
@@ -606,6 +743,7 @@ async def analyze_uploaded_metrics_csv(file: UploadFile = File(...)) -> dict[str
         X_aligned=inf.X_aligned,
         y_actual=inf.y_actual,
         probabilities=probs,
+        static_probabilities=probs,
         matched_features=inf.matched_features,
         imputed_features=inf.imputed_features,
         skipped_files=[],
@@ -617,31 +755,65 @@ async def analyze_uploaded_metrics_csv(file: UploadFile = File(...)) -> dict[str
 
 
 @app.get("/api/workspace/export-csv")
-def export_workspace_priority_csv() -> StreamingResponse:
-    """Download UTF-8 BOM QA prioritization list for Excel and issue trackers."""
+def export_workspace_priority_csv(only_above_threshold: bool = False) -> StreamingResponse:
+    """Download UTF-8 BOM QA prioritization list (all modules or only modules above active decision threshold)."""
     ws = store.workspace
     if ws is None:
         raise HTTPException(status_code=404, detail="Dışa aktarılacak aktif analiz bulunamadı.")
 
+    display_X = ws.X_raw_promise if ws.X_raw_promise is not None else ws.X_aligned
     table = build_module_priority_table(
         module_ids=ws.module_ids,
-        X=ws.X_aligned,
+        X=display_X,
         y_true=ws.y_actual,
         probabilities=ws.probabilities,
         decision_threshold=store.decision_threshold,
-    ).drop(columns=["row_index"])
+    )
 
+    if ws.languages_map:
+        langs_col = [ws.languages_map.get(str(ws.module_ids.iloc[int(r)]), "Tablosal") for r in table["row_index"]]
+        table.insert(2, "Dil", langs_col)
+
+    if ws.git_metrics_map:
+        static_col = [round(float(ws.static_probabilities[int(r)]) * 100.0, 2) for r in table["row_index"]]
+        git_risk_col = []
+        commits_col = []
+        churn_col = []
+        authors_col = []
+        for r in table["row_index"]:
+            m_id = str(ws.module_ids.iloc[int(r)])
+            gm = ws.git_metrics_map.get(m_id)
+            git_risk_col.append(round(gm.process_risk_probability * 100.0, 2) if gm else 0.0)
+            commits_col.append(gm.commit_count if gm else 0)
+            churn_col.append(gm.churn_lines if gm else 0)
+            authors_col.append(gm.unique_authors if gm else 0)
+
+        insert_pos = 4 if ws.languages_map else 3
+        table.insert(insert_pos, "Statik ML Riski (%)", static_col)
+        table.insert(insert_pos + 1, "Git Süreç Riski (%)", git_risk_col)
+        table.insert(insert_pos + 2, "Git Commit", commits_col)
+        table.insert(insert_pos + 3, "Git Churn (Satır)", churn_col)
+        table.insert(insert_pos + 4, "Git Geliştirici", authors_col)
+
+    if only_above_threshold:
+        table = table[table["Tahmin (Eşik)"] == "Eşik Üstü"].copy().reset_index(drop=True)
+        table["Öncelik Sırası"] = np.arange(1, len(table) + 1)
+        filename = "revcode_esik_ustu_qa_listesi.csv"
+    else:
+        filename = "revcode_qa_oncelik_listesi.csv"
+
+    table = table.drop(columns=["row_index"])
     csv_bytes = table.to_csv(index=False).encode("utf-8-sig")
     return StreamingResponse(
         io.BytesIO(csv_bytes),
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": 'attachment; filename="revcode_qa_oncelik_listesi.csv"'},
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 
 @app.get("/api/workspace/modules/{row_index}")
 def get_module_explainability_detail(row_index: int) -> dict[str, Any]:
-    """Return Local SHAP breakdown, What-If slider specifications, and static code details."""
+    """Return Local SHAP breakdown, What-If slider specifications, language calibration, and Git process details."""
     ws = store.workspace
     if ws is None:
         raise HTTPException(status_code=404, detail="Aktif çalışma alanı bulunamadı.")
@@ -650,6 +822,9 @@ def get_module_explainability_detail(row_index: int) -> dict[str, Any]:
 
     engine = ws.scoring_engine
     mod_id = str(ws.module_ids.iloc[row_index])
+    lang = ws.languages_map.get(mod_id) or detect_language_from_filename(mod_id) or "Tablosal"
+    gm = ws.git_metrics_map.get(mod_id)
+
     combined_ref = pd.concat([ws.X_aligned.iloc[[row_index]], engine.reference_X], ignore_index=True)
 
     local_shap = explain_single_module(
@@ -673,6 +848,8 @@ def get_module_explainability_detail(row_index: int) -> dict[str, Any]:
     if mod_id in ws.code_details:
         cd = ws.code_details[mod_id]
         code_detail_payload = {
+            "language": cd.language,
+            "language_verbosity": cd.language_verbosity,
             "maintainability_index": round(cd.maintainability_index, 1),
             "maintainability_rank": cd.maintainability_rank,
             "max_function_cc": int(cd.max_function_cc),
@@ -685,10 +862,20 @@ def get_module_explainability_detail(row_index: int) -> dict[str, Any]:
         }
 
     prob = float(ws.probabilities[row_index])
+    s_prob = float(ws.static_probabilities[row_index])
+    raw_df = ws.X_raw_promise if ws.X_raw_promise is not None else ws.X_aligned
+
     return {
         "row_index": row_index,
         "module_id": mod_id,
+        "language": lang,
+        "language_verbosity": float(LANGUAGE_VERBOSITY_FACTORS.get(lang, 1.0)),
+        "language_percentile": ws.language_percentiles.get(mod_id),
+        "language_normalization_active": store.language_normalization,
         "risk_pct": round(prob * 100.0, 2),
+        "static_risk_pct": round(s_prob * 100.0, 2),
+        "git_risk_pct": round(gm.process_risk_probability * 100.0, 2) if gm is not None else None,
+        "git_meta": _serialize_git_meta(gm),
         "risk_tier": assign_risk_tier([prob])[0],
         "base_value": round(local_shap.base_value, 4),
         "local_shap": local_shap.contributions_df.head(10).round(5).to_dict(orient="records"),
@@ -698,6 +885,7 @@ def get_module_explainability_detail(row_index: int) -> dict[str, Any]:
                 "feature": col,
                 "description_tr": METRIC_DESCRIPTIONS_TR.get(col, col),
                 "value": round(float(ws.X_aligned.iloc[row_index][col]), 4),
+                "raw_value": round(float(raw_df.iloc[row_index][col]), 4) if col in raw_df.columns else round(float(ws.X_aligned.iloc[row_index][col]), 4),
                 "clean_median": round(float(engine.clean_medians.get(col, 0.0)), 4),
             }
             for col in ws.X_aligned.columns
@@ -708,7 +896,7 @@ def get_module_explainability_detail(row_index: int) -> dict[str, Any]:
 
 @app.post("/api/workspace/what-if")
 def run_what_if_simulation(payload: WhatIfRequest) -> dict[str, Any]:
-    """Simulate real-time defect probability change under refactored metric values."""
+    """Simulate real-time defect probability change under refactored metric values (preserving Git process fusion)."""
     ws = store.workspace
     if ws is None:
         raise HTTPException(status_code=404, detail="Aktif çalışma alanı bulunamadı.")
@@ -720,13 +908,32 @@ def run_what_if_simulation(payload: WhatIfRequest) -> dict[str, Any]:
         baseline_row=ws.X_aligned.iloc[payload.row_index],
         modified_values=payload.modified_values,
     )
+
+    mod_id = str(ws.module_ids.iloc[payload.row_index])
+    gm = ws.git_metrics_map.get(mod_id)
+    if gm is not None and gm.commit_count > 0:
+        w = float(np.clip(store.git_weight, 0.0, 0.60))
+        orig_prob = float(np.clip((1.0 - w) * res.original_probability + w * gm.process_risk_probability, 0.01, 0.99))
+        sim_prob = float(np.clip((1.0 - w) * res.simulated_probability + w * gm.process_risk_probability, 0.01, 0.99))
+        abs_delta = sim_prob - orig_prob
+        rel_delta_pct = (abs_delta / orig_prob * 100.0) if orig_prob > 1e-9 else 0.0
+        orig_tier = assign_risk_tier([orig_prob])[0]
+        sim_tier = assign_risk_tier([sim_prob])[0]
+    else:
+        orig_prob = res.original_probability
+        sim_prob = res.simulated_probability
+        abs_delta = res.absolute_delta
+        rel_delta_pct = res.relative_delta_pct
+        orig_tier = res.original_risk_tier
+        sim_tier = res.simulated_risk_tier
+
     return {
-        "original_pct": round(res.original_probability * 100.0, 2),
-        "simulated_pct": round(res.simulated_probability * 100.0, 2),
-        "delta_pct_pts": round(res.absolute_delta * 100.0, 2),
-        "relative_delta_pct": round(res.relative_delta_pct, 1),
-        "original_tier": res.original_risk_tier,
-        "simulated_tier": res.simulated_risk_tier,
+        "original_pct": round(orig_prob * 100.0, 2),
+        "simulated_pct": round(sim_prob * 100.0, 2),
+        "delta_pct_pts": round(abs_delta * 100.0, 2),
+        "relative_delta_pct": round(rel_delta_pct, 1),
+        "original_tier": orig_tier,
+        "simulated_tier": sim_tier,
         "comparison": res.comparison_df.to_dict(orient="records"),
     }
 

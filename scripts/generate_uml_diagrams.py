@@ -162,14 +162,14 @@ def build_use_case_diagram() -> Path:
 
     # Use cases (widely spaced two columns so <<include>>/<<extend>> labels sit in clean white space)
     use_cases = {
-        "UC1": (375, 165, 128, 35, "Python Dosyası / ZIP\nRisk Taraması", INDIGO_SOFT, INDIGO_BORDER),
-        "UC2": (375, 265, 128, 35, "Metrik CSV Yükleme\nve Toplu Puanlama", INDIGO_SOFT, INDIGO_BORDER),
-        "UC3": (375, 365, 128, 35, "Modül Risk Paneli ve\nQA CSV Dışa Aktarma", CYAN_SOFT, CYAN_BORDER),
-        "UC4": (375, 465, 128, 35, "Karar Eşiği ve Efor\nOdaklı Kalibrasyon", CYAN_SOFT, CYAN_BORDER),
-        "UC5": (375, 565, 128, 35, "Stüdyo Üzerinden\nÖzel Model Eğitimi", AMBER_SOFT, AMBER_BORDER),
-        "UC6": (765, 225, 125, 35, "Yerel / Global SHAP\nAçıklaması İnceleme", TEAL_SOFT, TEAL_BORDER),
-        "UC7": (765, 365, 125, 35, "What-If Refactoring\nRisk Simülasyonu", TEAL_SOFT, TEAL_BORDER),
-        "UC8": (765, 505, 125, 35, "Örnek Proje / Veri\nile Hızlı Demo", SURFACE_ALT, BORDER),
+        "UC1": (375, 165, 132, 35, "Çok Dilli Kod, ZIP ve\nGit Depo Taraması", INDIGO_SOFT, INDIGO_BORDER),
+        "UC2": (375, 265, 132, 35, "Metrik CSV Yükleme\nve Toplu Puanlama", INDIGO_SOFT, INDIGO_BORDER),
+        "UC3": (375, 365, 132, 35, "Modül Risk Paneli ve\nEşik Üstü CSV İndirme", CYAN_SOFT, CYAN_BORDER),
+        "UC4": (375, 465, 132, 35, "Karar Eşiği, Dil Dengesi\nve Efor Kalibrasyonu", CYAN_SOFT, CYAN_BORDER),
+        "UC5": (375, 565, 132, 35, "Stüdyo Üzerinden\nÖzel Model Eğitimi", AMBER_SOFT, AMBER_BORDER),
+        "UC6": (765, 225, 128, 35, "SHAP ve Git Hotspot\nAçıklaması İnceleme", TEAL_SOFT, TEAL_BORDER),
+        "UC7": (765, 365, 128, 35, "What-If Refactoring\nRisk Simülasyonu", TEAL_SOFT, TEAL_BORDER),
+        "UC8": (765, 505, 128, 35, "5 Dilli + Git Örneği\nile Hızlı Demo", SURFACE_ALT, BORDER),
     }
 
     # Actors
@@ -274,8 +274,8 @@ def build_component_diagram() -> Path:
     draw.text((s(48), s(98)), "<<layer>> Sunum Katmanı (React 19 + TypeScript + Tailwind CSS v4 + Recharts)", font=layer_f, fill=INDIGO)
 
     fe_boxes = [
-        (52, 130, 238, 76, "AnalyzeView.tsx", "Kod / ZIP / CSV Yükleme\nve Hızlı Demo Akışı"),
-        (312, 130, 238, 76, "ModulesView.tsx", "Risk Tablosu, Yerel SHAP\nve What-If Simülatörü"),
+        (52, 130, 238, 76, "AnalyzeView.tsx", "Çok Dilli Kod, Git, CSV\nve Dil Normalizasyonu"),
+        (312, 130, 238, 76, "ModulesView.tsx", "Dil Filtresi, Hotspot,\nSHAP ve Eşik Üstü CSV"),
         (572, 130, 238, 76, "EngineView.tsx", "Eşik Ayarı, Hata Matrisi\nve Efor Odaklı Grafik"),
         (832, 130, 254, 76, "StudioView.tsx", "Özel CSV Şema Seçimi\nve Model Eğitimi"),
     ]
@@ -286,8 +286,8 @@ def build_component_diagram() -> Path:
     draw.rounded_rectangle([s(32), s(265), s(1108), s(385)], radius=s(12), fill=CYAN_SOFT, outline=CYAN_BORDER, width=s(1.8))
     draw.text((s(48), s(275)), "<<layer>> Uygulama ve API Katmanı (FastAPI + Uvicorn + Pydantic)", font=layer_f, fill=CYAN)
 
-    draw_component_box(draw, 52, 305, 500, 64, "api/main.py  (14 REST Endpoint)", "Analiz, SHAP, What-If, CSV Dışa Aktarma ve Stüdyo Rotaları", BG, CYAN_BORDER, CYAN)
-    draw_component_box(draw, 588, 305, 498, 64, "RevcodeStateStore  (Oturum Belleği)", "Aktif Motor Seçimi, Karar Eşiği, QA Bütçesi ve Çalışma Alanı", BG, CYAN_BORDER, CYAN)
+    draw_component_box(draw, 52, 305, 500, 64, "api/main.py  (16 REST Endpoint)", "Polyglot, Git, SHAP, What-If, Eşik Üstü CSV ve Stüdyo", BG, CYAN_BORDER, CYAN)
+    draw_component_box(draw, 588, 305, 498, 64, "RevcodeStateStore  (Oturum Belleği)", "Aktif Motor, Karar Eşiği, Dil Kalibrasyonu ve Git Ağırlığı", BG, CYAN_BORDER, CYAN)
 
     # Layer 3: Domain & ML Core (src/)
     draw.rounded_rectangle([s(32), s(425), s(1108), s(575)], radius=s(12), fill=TEAL_SOFT, outline=TEAL_BORDER, width=s(1.8))
@@ -295,9 +295,9 @@ def build_component_diagram() -> Path:
 
     ml_boxes = [
         (52, 468, 240, 88, "data_loader.py", "CSV Temizleme, Şema\nEşleme ve Medyan Atama"),
-        (312, 468, 240, 88, "project_scanner.py &\ncode_analyzer.py", "Radon AST, Halstead,\nMcCabe ve ZIP Tarama"),
-        (572, 468, 240, 88, "modeling.py", "SMOTE Pipeline, 5-Katlı\nCV ve Efor Analizi"),
-        (832, 468, 254, 88, "explainability.py &\npretrained.py", "TreeSHAP / LinearSHAP,\nWhat-If ve Paket Yükleme"),
+        (312, 468, 240, 88, "code_analyzer.py &\ngit_analyzer.py", "Radon, Lizard, Pygments\nve git log Hotspot Analizi"),
+        (572, 468, 240, 88, "project_scanner.py &\nmodeling.py", "Çok Dilli Tarama, SMOTE\nPipeline ve Efor Analizi"),
+        (832, 468, 254, 88, "explainability.py &\npretrained.py", "TreeSHAP, What-If ve\nEşik Üstü Öncelik Tablosu"),
     ]
     for x, y, w, h, t, st in ml_boxes:
         draw_component_box(draw, x, y, w, h, t, st, BG, TEAL_BORDER, TEAL)
@@ -350,13 +350,13 @@ def build_sequence_diagram() -> Path:
     note_f = load_font(10.5, bold=True)
 
     draw.text((s(32), s(20)), "UML Sıralama (Sequence) Diyagramı", font=title_f, fill=INK)
-    draw.text((s(32), s(48)), "Kod Yükleme, Risk Tahmini, Yerel SHAP Açıklaması ve Canlı What-If Simülasyonu Akışı", font=sub_f, fill=MUTED)
+    draw.text((s(32), s(48)), "Çok Dilli Kod / Git Tarama, Dil Kalibrasyonu, SHAP Açıklaması ve What-If Simülasyonu Akışı", font=sub_f, fill=MUTED)
 
     participants = [
         ("Kullanıcı\n(Geliştirici)", 105, INDIGO_SOFT, INDIGO_BORDER, INDIGO),
         ("React SPA\n(Frontend)", 295, INDIGO_SOFT, INDIGO_BORDER, INDIGO),
         ("FastAPI\n(api/main.py)", 495, CYAN_SOFT, CYAN_BORDER, CYAN),
-        ("ProjectScanner\n(Radon AST)", 700, TEAL_SOFT, TEAL_BORDER, TEAL),
+        ("Polyglot & Git\n(Radon/Lizard)", 700, TEAL_SOFT, TEAL_BORDER, TEAL),
         ("NASA Core\n(Random Forest)", 885, AMBER_SOFT, AMBER_BORDER, AMBER),
         ("Explainability\n(SHAP / What-If)", 1045, TEAL_SOFT, TEAL_BORDER, TEAL),
     ]
@@ -406,20 +406,20 @@ def build_sequence_diagram() -> Path:
 
     xs = [p[1] for p in participants]
     messages = [
-        (0, 1, 200, "1. .py / .zip dosyası yükler", False, INDIGO),
-        (1, 2, 224, "2. POST /api/analyze/code", False, CYAN),
-        (2, 3, 250, "3. scan_python_sources / scan_zip_archive()", False, TEAL),
-        (3, 2, 286, "4. 21 PROMISE metriği (AST + Halstead)", True, TEAL),
-        (2, 4, 326, "5. pipeline.predict_proba(X_aligned)", False, AMBER),
-        (4, 2, 362, "6. Modül bazlı hata olasılıkları", True, AMBER),
-        (2, 1, 396, "7. Sıralı Risk Tablosu + KPI JSON", True, CYAN),
+        (0, 1, 200, "1. Çok dilli kod / Git deposu verir", False, INDIGO),
+        (1, 2, 224, "2. POST /api/analyze/code veya /git", False, CYAN),
+        (2, 3, 250, "3. scan_code_sources + git log --numstat", False, TEAL),
+        (3, 2, 286, "4. Kalibre 21 metrik + Git süreç riski", True, TEAL),
+        (2, 4, 326, "5. predict_proba() + Git füzyonu", False, AMBER),
+        (4, 2, 362, "6. Birleşik hata risk olasılıkları", True, AMBER),
+        (2, 1, 396, "7. Sıralı Tablo + Eşik Üstü Etiketleri", True, CYAN),
         (0, 1, 482, "8. Riskli modülü seçer", False, INDIGO),
         (1, 2, 504, "9. GET /api/workspace/modules/{row_index}", False, CYAN),
         (2, 5, 526, "10. explain_single_module() [TreeSHAP]", False, TEAL),
-        (5, 2, 554, "11. Metrik bazlı SHAP katkıları + kaydırıcı sınırları", True, TEAL),
+        (5, 2, 554, "11. SHAP katkıları + Git Hotspot + kaydırıcılar", True, TEAL),
         (0, 1, 580, "12. v(g) ve loc değerlerini düşürür", False, INDIGO),
         (1, 2, 600, "13. POST /api/workspace/what-if", False, CYAN),
-        (2, 5, 616, "14. simulate_what_if_risk() -> yeni risk skoru", False, TEAL),
+        (2, 5, 616, "14. simulate_what_if_risk() -> yeni birleşik risk", False, TEAL),
         (5, 1, 634, "15. Anlık risk düşüşü (Eski vs. Yeni %)", True, INDIGO),
     ]
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Revcode — Code Risk & Refactoring Intelligence | Sunum</title>
+  <title>Revcode v2.1 — Polyglot Code Risk & Git Process Intelligence | Sunum</title>
   <link rel="icon" type="image/png" href="assets/revcode-badge.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -68,7 +68,7 @@
       box-shadow: 0 32px 100px rgba(0, 0, 0, 0.55);
     }
 
-    /* Cinematic 3D Blur-Scale Slide Transitions */
+    /* === SLIDE VISIBILITY & TRANSITIONS === */
     .slide {
       position: absolute;
       inset: 0;
@@ -104,7 +104,7 @@
       filter: blur(0);
     }
 
-    /* Staggered element choreography on active slide */
+    /* === STAGGERED REVEAL CHOREOGRAPHY === */
     .slide .reveal {
       opacity: 0;
       transform: translateY(26px);
@@ -120,7 +120,7 @@
     .slide.active .d4 { transition-delay: 0.35s; }
     .slide.active .d5 { transition-delay: 0.44s; }
 
-    /* Dark obsidian keynote slides (Sandwich Pattern: 1, 4, 7, 8) */
+    /* === DARK & LIGHT ATMOSPHERIC SURFACES === */
     .slide.dark {
       background: var(--dark-bg);
       color: #F8FAFC;
@@ -138,7 +138,6 @@
       pointer-events: none;
     }
 
-    /* Subtle editorial ambient mesh on light slides */
     .slide.light::before {
       content: "";
       position: absolute;
@@ -149,7 +148,6 @@
       pointer-events: none;
     }
 
-    /* Pure Light Override (Press 2) */
     body.theme-light .slide.dark {
       background: #FFFFFF;
       color: #0F172A;
@@ -168,14 +166,14 @@
       color: #475569 !important;
     }
 
-    /* Common Header / Footer Chrome inside 1920x1080 */
+    /* === TYPOGRAPHY & CHROME === */
     .slide-top {
       position: relative;
       z-index: 2;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 36px;
+      margin-bottom: 34px;
     }
     .kicker {
       font-family: var(--font-mono);
@@ -204,11 +202,11 @@
       position: relative;
       z-index: 2;
       font-family: var(--font-display);
-      font-size: 62px;
+      font-size: 60px;
       font-weight: 800;
       line-height: 1.09;
       letter-spacing: -0.028em;
-      margin: 0 0 22px 0;
+      margin: 0 0 20px 0;
     }
     .grad-word {
       background: linear-gradient(120deg, #06B6D4 0%, #3B82F6 50%, #7C3AED 100%);
@@ -227,7 +225,7 @@
 
     .body-text {
       font-size: var(--fs-body);
-      line-height: 1.55;
+      line-height: 1.52;
       color: var(--muted);
       margin: 0;
     }
@@ -236,7 +234,7 @@
       font-variant-numeric: tabular-nums;
     }
 
-    /* Slide 1 Hero */
+    /* === SLIDE 1 HERO === */
     .hero-wrap {
       position: relative;
       z-index: 2;
@@ -251,7 +249,7 @@
       display: flex;
       align-items: center;
       gap: 28px;
-      margin-bottom: 36px;
+      margin-bottom: 34px;
     }
     .hero-logo-halo {
       width: 112px;
@@ -279,19 +277,19 @@
     }
     .hero-headline {
       font-family: var(--font-display);
-      font-size: 74px;
+      font-size: 72px;
       font-weight: 700;
       line-height: 1.08;
       letter-spacing: -0.025em;
-      max-width: 1380px;
-      margin: 0 0 28px 0;
+      max-width: 1420px;
+      margin: 0 0 24px 0;
     }
     .hero-accent-bar {
       width: 180px;
       height: 6px;
       border-radius: 999px;
       background: linear-gradient(90deg, #06B6D4, #3B82F6, #7C3AED);
-      margin: 26px 0 36px 0;
+      margin: 24px 0 34px 0;
     }
     .pill-row {
       display: flex;
@@ -314,20 +312,20 @@
       color: #334155;
     }
 
-    /* Slide 2 Triad Cards */
+    /* === SLIDE 2 TRIAD CARDS === */
     .triad {
       position: relative;
       z-index: 2;
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 32px;
-      margin-top: 48px;
+      margin-top: 44px;
     }
     .editorial-card {
       background: #FFFFFF;
       border: 1px solid #E2E8F0;
       border-radius: 22px;
-      padding: 40px 36px;
+      padding: 38px 34px;
       box-shadow: 0 10px 30px rgba(15, 23, 42, 0.04);
       position: relative;
       overflow: hidden;
@@ -341,48 +339,48 @@
     }
     .card-num {
       font-family: var(--font-mono);
-      font-size: 18px;
+      font-size: 17px;
       font-weight: 700;
       color: var(--indigo);
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
     .card-h {
       font-family: var(--font-display);
-      font-size: 30px;
+      font-size: 29px;
       font-weight: 700;
       color: var(--ink);
-      margin: 0 0 16px 0;
+      margin: 0 0 14px 0;
       line-height: 1.2;
     }
     .bottom-callout {
       position: relative;
       z-index: 2;
-      margin-top: 44px;
+      margin-top: 42px;
       background: #0F172A;
       color: #F8FAFC;
       border-radius: 18px;
-      padding: 26px 36px;
+      padding: 24px 34px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      font-size: 22px;
+      font-size: 21px;
       font-weight: 600;
     }
 
-    /* Slide 3 Animated Architecture Pipeline */
+    /* === SLIDE 3 ARCHITECTURE PIPELINE === */
     .arch-grid {
       position: relative;
       z-index: 2;
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      gap: 26px;
-      margin-top: 52px;
+      gap: 24px;
+      margin-top: 46px;
     }
     .arch-node {
       background: #FFFFFF;
       border: 1.5px solid #CBD5E1;
       border-radius: 22px;
-      padding: 32px 28px;
+      padding: 30px 26px;
       box-shadow: 0 12px 28px rgba(15, 23, 42, 0.05);
     }
     .arch-node.highlight {
@@ -398,14 +396,14 @@
       border-radius: 8px;
       background: #EEF2FF;
       color: #4338CA;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
     .arch-flow-svg {
       position: relative;
       z-index: 2;
       width: 100%;
-      height: 54px;
-      margin-top: 22px;
+      height: 50px;
+      margin-top: 20px;
     }
     .flow-dash {
       stroke-dasharray: 12 10;
@@ -415,50 +413,50 @@
       to { stroke-dashoffset: -44; }
     }
 
-    /* Slide 4 Dark Data & Benchmark */
+    /* === SLIDE 4 DATA, BENCHMARK & POLYGLOT CALIBRATION === */
     .two-col {
       position: relative;
       z-index: 2;
       display: grid;
       grid-template-columns: 1fr 1.15fr;
-      gap: 44px;
-      margin-top: 30px;
+      gap: 40px;
+      margin-top: 26px;
       align-items: start;
     }
     .dark-card {
       background: rgba(19, 29, 52, 0.85);
       border: 1px solid rgba(148, 163, 184, 0.18);
       border-radius: 20px;
-      padding: 30px 32px;
+      padding: 28px 30px;
     }
     .repo-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 18px;
-      margin-top: 22px;
+      gap: 16px;
+      margin-top: 18px;
     }
     .repo-tile {
       background: rgba(15, 23, 42, 0.72);
       border: 1px solid rgba(56, 189, 248, 0.22);
       border-radius: 14px;
-      padding: 20px 22px;
+      padding: 18px 20px;
     }
     .bench-table {
       width: 100%;
       border-collapse: collapse;
-      margin-top: 18px;
+      margin-top: 14px;
       font-family: var(--font-mono);
-      font-size: 19px;
+      font-size: 18px;
     }
     .bench-table th {
       text-align: left;
-      padding: 14px 12px;
+      padding: 12px 10px;
       color: #94A3B8;
-      font-size: 15px;
+      font-size: 14px;
       border-bottom: 1px solid rgba(148, 163, 184, 0.22);
     }
     .bench-table td {
-      padding: 18px 12px;
+      padding: 15px 10px;
       border-bottom: 1px solid rgba(148, 163, 184, 0.12);
     }
     .bench-table tr.winner td {
@@ -467,26 +465,26 @@
       font-weight: 700;
     }
 
-    /* Slide 5 Giant Effort Stat + Chart.js */
+    /* === SLIDE 5 EFFORT STAT + CHART.JS === */
     .effort-layout {
       position: relative;
       z-index: 2;
       display: grid;
       grid-template-columns: 0.92fr 1.28fr;
-      gap: 54px;
-      margin-top: 34px;
+      gap: 50px;
+      margin-top: 32px;
       align-items: center;
     }
     .big-stat-card {
       background: #0F172A;
       color: #FFFFFF;
       border-radius: 24px;
-      padding: 46px 42px;
+      padding: 44px 40px;
       box-shadow: 0 24px 50px rgba(15, 23, 42, 0.18);
     }
     .giant-num {
       font-family: var(--font-mono);
-      font-size: 112px;
+      font-size: 110px;
       font-weight: 800;
       line-height: 1;
       letter-spacing: -0.04em;
@@ -495,9 +493,9 @@
       background: #FFFFFF;
       border: 1px solid #E2E8F0;
       border-radius: 24px;
-      padding: 34px 36px;
+      padding: 32px 34px;
       box-shadow: 0 14px 36px rgba(15, 23, 42, 0.06);
-      height: 560px;
+      height: 556px;
       display: flex;
       flex-direction: column;
     }
@@ -507,14 +505,14 @@
       margin-top: 14px;
     }
 
-    /* Slide 6 Product Showcase Frame */
+    /* === SLIDE 6 PRODUCT SHOWCASE === */
     .showcase-grid {
       position: relative;
       z-index: 2;
       display: grid;
-      grid-template-columns: 0.82fr 1.38fr;
-      gap: 44px;
-      margin-top: 26px;
+      grid-template-columns: 0.84fr 1.36fr;
+      gap: 42px;
+      margin-top: 24px;
       align-items: center;
     }
     .browser-frame {
@@ -550,26 +548,26 @@
       height: auto;
     }
 
-    /* Slide 7 Live Demo Steps */
+    /* === SLIDE 7 LIVE DEMO LAUNCHPAD === */
     .demo-steps {
       position: relative;
       z-index: 2;
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 24px;
-      margin-top: 56px;
+      margin-top: 52px;
     }
     .demo-card {
       background: rgba(19, 29, 52, 0.88);
       border: 1px solid rgba(56, 189, 248, 0.28);
       border-radius: 20px;
-      padding: 34px 28px;
+      padding: 32px 26px;
     }
     .cta-btn {
       display: inline-flex;
       align-items: center;
       gap: 14px;
-      margin-top: 52px;
+      margin-top: 48px;
       padding: 20px 36px;
       border-radius: 16px;
       background: linear-gradient(135deg, #06B6D4 0%, #2563EB 52%, #7C3AED 100%);
@@ -586,7 +584,7 @@
       box-shadow: 0 22px 48px rgba(56, 189, 248, 0.52);
     }
 
-    /* Presentation HUD & Speaker Notes (outside 1920x1080 stage) */
+    /* === PRESENTATION HUD & SPEAKER NOTES === */
     .deck-hud {
       position: fixed;
       left: 50%;
@@ -693,15 +691,15 @@
     <div class="deck-stage" id="deckStage">
 
       <!-- SLIDE 1: COVER -->
-      <section class="slide dark active" data-title="Kapak: Revcode" data-time="0:25"
-        data-notes="Merhaba, bugün yazılım ekiplerinin hata riskini kod yayına çıkmadan önce görmesini sağlayan Revcode platformunu tanıtacağım. Yaklaşık 5 dakikada mimariyi ve gerçek NASA verisiyle elde ettiğimiz sonuçları özetleyip, hemen ardından canlı uygulama üzerinde bir Python projesini tarayacağız.">
+      <section class="slide dark active" data-title="Kapak: Revcode v2.1" data-time="0:25"
+        data-notes="Merhaba, bugün yazılım ekiplerinin hata riskini kod yayına çıkmadan önce tespit etmesini sağlayan çok dilli ve Git geçmişi duyarlı Revcode platformunu tanıtacağım. 5 dakikada mimariyi, dil kalibrasyonunu ve gerçek NASA verisiyle elde ettiğimiz sonuçları özetleyip hemen ardından canlı uygulamaya geçeceğiz.">
         <div class="hero-wrap">
           <div class="hero-logo-row reveal d1">
             <div class="hero-logo-halo">
               <img src="assets/revcode-mark.png" alt="Revcode Logo" />
             </div>
             <div>
-              <div class="kicker">CODE RISK &amp; REFACTORING INTELLIGENCE</div>
+              <div class="kicker">POLYGLOT CODE RISK &amp; GIT PROCESS INTELLIGENCE</div>
               <div class="hero-brand-name">Revcode</div>
             </div>
           </div>
@@ -713,102 +711,102 @@
 
           <div class="hero-accent-bar reveal d3"></div>
 
-          <p class="lead reveal d4" style="max-width: 1120px;">
-            Kaynak koddan otomatik metrik çıkarımı, 11.255 gerçek NASA yazılım modülüyle eğitilmiş risk motoru,
-            SHAP açıklamaları ve canlı What-If refactoring simülasyonu.
+          <p class="lead reveal d4" style="max-width: 1200px;">
+            12+ dilde otomatik kod metriği çıkarımı, dil bazlı yoğunluk kalibrasyonu, Git süreç ve hotspot füzyonu,
+            11.255 gerçek NASA modülüyle eğitilmiş risk motoru, SHAP açıklamaları ve canlı What-If simülasyonu.
           </p>
 
-          <div class="pill-row reveal d5" style="margin-top: 42px;">
-            <span class="pill">FastAPI + React 19</span>
-            <span class="pill">NASA PROMISE Core</span>
-            <span class="pill">TreeSHAP XAI</span>
+          <div class="pill-row reveal d5" style="margin-top: 40px;">
+            <span class="pill">12+ Dil AST • Radon &amp; Lizard</span>
+            <span class="pill">Dil Yoğunluk Kalibrasyonu</span>
+            <span class="pill">Git Hotspot Füzyonu</span>
+            <span class="pill">NASA Core • TreeSHAP</span>
             <span class="pill">Effort-Aware Top-%20</span>
           </div>
         </div>
       </section>
 
       <!-- SLIDE 2: PROBLEM -->
-      <section class="slide light" data-title="Problem: Kör Kod İnceleme" data-time="0:40"
-        data-notes="Modern yazılım projelerinde kod tabanı hızla büyürken test ve kod inceleme (QA) zamanı sabit kalıyor. Ekipler üç temel sorunla karşılaşıyor: körlemesine inceleme, her projeye uymayan sabit kurallar ve nedenini açıklamayan kara kutu modeller.">
+      <section class="slide light" data-title="Problem: Kör İnceleme & Çok Dilli Yanlılık" data-time="0:40"
+        data-notes="Modern yazılım projelerinde kod tabanı büyürken ve birden fazla programlama dili bir arada kullanılırken QA zamanı sabit kalıyor. Ekipler üç temel sorun yaşıyor: körlemesine inceleme, uzun söz dizimli dilleri haksız cezalandıran sabit kurallar ve nedenini açıklamayan kara kutu tahminler.">
         <div class="slide-top">
           <span class="kicker">01 / PROBLEM</span>
           <span class="brand-mini"><img src="assets/revcode-mark.png" alt="" />Revcode</span>
         </div>
 
-        <h2 class="h-title reveal d1">Kod tabanları büyürken <span class="grad-word">QA zamanı</span> aynı kalıyor</h2>
-        <p class="lead reveal d2">Geleneksel inceleme ve kural tabanlı yaklaşımlar üç kritik noktada tıkanıyor.</p>
+        <h2 class="h-title reveal d1">Karma dilli kod tabanları büyürken <span class="grad-word">QA zamanı</span> sabit kalıyor</h2>
+        <p class="lead reveal d2">Geleneksel statik analiz ve kural tabanlı yaklaşımlar üç kritik noktada tıkanıyor.</p>
 
         <div class="triad">
           <div class="editorial-card reveal d2">
-            <div class="card-num">01 — EFOR DAĞILIMI</div>
+            <div class="card-num">01 • EFOR &amp; SİRKÜLASYON</div>
             <h3 class="card-h">Kör Kod İnceleme</h3>
             <p class="body-text">
-              Sürüm öncesi yüzlerce dosya içinde <strong>hangi %20'lik dilimin</strong> en fazla hata riski taşıdığı bilinmeden test kaynağı eşit dağıtılıyor.
+              Yüzlerce dosya ve sürekli değişen Git geçmişi içinde <strong>hangi %20'lik dilimin</strong> en yüksek riski taşıdığı bilinmeden test kaynağı eşit dağıtılıyor.
             </p>
           </div>
 
           <div class="editorial-card reveal d3">
-            <div class="card-num">02 — STATİK EŞİKLER</div>
+            <div class="card-num">02 • ÇOK DİLLİ YANLILIK</div>
             <h3 class="card-h">Sabit Kurallar Yetersiz</h3>
             <p class="body-text">
-              "LOC &gt; 200 ise riskli" gibi sabit <strong>if/else</strong> kuralları, 21 kod metriğinin birbiriyle oluşturduğu çok değişkenli etkileşimi yakalayamıyor.
+              Sabit eşikler 21 metriğin etkileşimini kaçırır; ayrıca C++ ve Java gibi uzun dilleri Python ve TypeScript karşısında sırf şablon satırları yüzünden cezalandırır.
             </p>
           </div>
 
           <div class="editorial-card reveal d4">
-            <div class="card-num">03 — GÜVEN EKSİĞİ</div>
+            <div class="card-num">03 • GÜVEN EKSİĞİ</div>
             <h3 class="card-h">Kara Kutu Tahminler</h3>
             <p class="body-text">
-              Geliştiriciye yalnızca "riskli" demek aksiyon üretmez; <strong>neden riskli olduğu</strong> ve hangi iyileştirmenin riski düşüreceği kanıtlanmalıdır.
+              Geliştiriciye yalnızca risk yüzdesi vermek aksiyon üretmez; <strong>SHAP kök nedeni</strong>, Git hotspot geçmişi ve What-If iyileştirme kanıtı şarttır.
             </p>
           </div>
         </div>
 
         <div class="bottom-callout reveal d5">
-          <span>Hedefimiz: Kodun yapısal röntgeninden ölçülebilir, açıklanabilir ve önceliklendirilmiş hata riski üretmek.</span>
-          <span class="mono" style="color:#38BDF8; font-size:18px;">Revcode Yaklaşımı →</span>
+          <span>Hedefimiz: Çok dilli kod yapısı ile Git değişim geçmişini birleştirip adil, açıklanabilir risk sırası üretmek.</span>
+          <span class="mono" style="color:#38BDF8; font-size:18px;">Revcode v2.1 →</span>
         </div>
       </section>
 
       <!-- SLIDE 3: ARCHITECTURE -->
-      <section class="slide light" data-title="Mimari: 4 Katmanlı Akış" data-time="0:50"
-        data-notes="Revcode uçtan uca bir ürün mimarisiyle çalışır. Kullanıcı eğitim verisiyle uğraşmadan kendi .py/.zip kodunu veya metrik CSV'sini yükler; FastAPI arka ucu Radon AST ile 21 metriği çıkarıp hazır NASA modelinden geçirir ve React arayüzünde SHAP + What-If olarak sunar.">
+      <section class="slide light" data-title="Mimari: Polyglot + Git 4 Katmanlı Akış" data-time="0:50"
+        data-notes="Revcode uçtan uca dört katmanlı çalışır: Kullanıcı 12+ dilde kaynak kodu, GitHub/yerel Git deposunu veya metrik CSV'sini verir. Radon, Lizard ve Pygments 21 metriği çıkarıp Capers Jones dil katsayılarıyla kalibre eder; NASA Core motoru ile Git süreç riski birleşir ve React arayüzünde SHAP, What-If ve Eşik Üstü CSV olarak sunulur.">
         <div class="slide-top">
           <span class="kicker">02 / MİMARİ &amp; ÇÖZÜM</span>
           <span class="brand-mini"><img src="assets/revcode-mark.png" alt="" />Revcode</span>
         </div>
 
-        <h2 class="h-title reveal d1">Kaynak koddan açıklanabilir riske <span class="grad-word">4 katmanlı</span> boru hattı</h2>
+        <h2 class="h-title reveal d1">Kaynak kod ve Git'ten aksiyona <span class="grad-word">4 katmanlı</span> mimari</h2>
         <p class="lead reveal d2">Son kullanıcı model eğitmeden saniyeler içinde tahmin alır; isteyen ekipler Stüdyo'da kendi verisiyle kalibre eder.</p>
 
         <div class="arch-grid">
           <div class="arch-node reveal d2">
             <span class="arch-step">01 • GİRİŞ</span>
-            <h3 class="card-h" style="font-size:26px;">Çift Modlu Yükleme</h3>
-            <p class="body-text">Tek/çoklu <strong>.py</strong> dosyası, proje <strong>.zip</strong> arşivi veya etiketsiz <strong>.csv</strong> metrik tablosu.</p>
+            <h3 class="card-h" style="font-size:25px;">Üç Modlu Tarama</h3>
+            <p class="body-text">12+ dilde kod ve <strong>.zip</strong> arşivi, <strong>GitHub URL / yerel Git klasörü</strong> veya <strong>.csv</strong> metrik tablosu.</p>
           </div>
 
           <div class="arch-node reveal d3">
-            <span class="arch-step">02 • ÖLÇÜM</span>
-            <h3 class="card-h" style="font-size:26px;">Radon &amp; AST Tarayıcı</h3>
-            <p class="body-text"><strong>21 McCabe &amp; Halstead</strong> metriği (LOC, v(g), efor, dal sayısı) + Bakım İndeksi (MI) çıkarımı.</p>
+            <span class="arch-step">02 • ÖLÇÜM &amp; DENGE</span>
+            <h3 class="card-h" style="font-size:25px;">Polyglot AST &amp; Git</h3>
+            <p class="body-text"><strong>Radon + Lizard</strong> ile 21 metrik, dil yoğunluk kalibrasyonu ve <strong>git log</strong> churn/yazar analizi.</p>
           </div>
 
           <div class="arch-node highlight reveal d4">
-            <span class="arch-step">03 • TAHMİN</span>
-            <h3 class="card-h" style="font-size:26px;">NASA Core Motoru</h3>
-            <p class="body-text">11.255 gerçek modülle önceden eğitilmiş sızıntısız <strong>StandardScaler + SMOTE + RF</strong> hattı.</p>
+            <span class="arch-step">03 • TAHMİN &amp; FÜZYON</span>
+            <h3 class="card-h" style="font-size:25px;">NASA Core + Hotspot</h3>
+            <p class="body-text">11.255 modüllü <strong>SMOTE + RF</strong> çekirdeği (%72 Statik ML + %28 Git Süreç Riski füzyonu).</p>
           </div>
 
           <div class="arch-node reveal d5">
             <span class="arch-step">04 • AKSİYON</span>
-            <h3 class="card-h" style="font-size:26px;">SHAP &amp; What-If</h3>
-            <p class="body-text">Modül bazlı risk nedeni, canlı refactoring simülatörü ve QA ekibi için <strong>CSV öncelik listesi</strong>.</p>
+            <h3 class="card-h" style="font-size:25px;">SHAP &amp; Eşik Üstü CSV</h3>
+            <p class="body-text">Yerel SHAP kök nedeni, canlı What-If simülatörü ve tek tıkla <strong>Eşik Üstü QA CSV</strong> çıktısı.</p>
           </div>
         </div>
 
-        <!-- Animated Data Flow SVG -->
-        <svg class="arch-flow-svg reveal d5" viewBox="0 0 1712 54" fill="none">
+        <svg class="arch-flow-svg reveal d5" viewBox="0 0 1712 50" fill="none">
           <defs>
             <linearGradient id="pipeGrad" x1="0" y1="0" x2="1712" y2="0" gradientUnits="userSpaceOnUse">
               <stop offset="0%" stop-color="#06B6D4"/>
@@ -816,61 +814,61 @@
               <stop offset="100%" stop-color="#7C3AED"/>
             </linearGradient>
           </defs>
-          <line x1="120" y1="27" x2="1592" y2="27" stroke="url(#pipeGrad)" stroke-width="5" stroke-linecap="round" class="flow-dash"/>
-          <circle cx="120" cy="27" r="9" fill="#06B6D4"/>
-          <circle cx="610" cy="27" r="9" fill="#2563EB"/>
-          <circle cx="1100" cy="27" r="9" fill="#4F46E5"/>
-          <circle cx="1592" cy="27" r="9" fill="#7C3AED"/>
+          <line x1="120" y1="25" x2="1592" y2="25" stroke="url(#pipeGrad)" stroke-width="5" stroke-linecap="round" class="flow-dash"/>
+          <circle cx="120" cy="25" r="9" fill="#06B6D4"/>
+          <circle cx="610" cy="25" r="9" fill="#2563EB"/>
+          <circle cx="1100" cy="25" r="9" fill="#4F46E5"/>
+          <circle cx="1592" cy="25" r="9" fill="#7C3AED"/>
         </svg>
 
-        <div class="pill-row reveal d5" style="margin-top: 22px; justify-content: space-between; align-items: center;">
+        <div class="pill-row reveal d5" style="margin-top: 18px; justify-content: space-between; align-items: center;">
           <div class="pill-row">
-            <span class="pill">Backend: FastAPI + Uvicorn</span>
-            <span class="pill">Frontend: React 19 + TypeScript + Tailwind</span>
-            <span class="pill">ML: scikit-learn • imblearn • XGBoost • SHAP</span>
+            <span class="pill">FastAPI (16 REST Endpoint)</span>
+            <span class="pill">React 19 + TypeScript + Tailwind v4</span>
+            <span class="pill">Python • C/C++ • TS/JS • Java • Go • C# • Rust</span>
           </div>
-          <span class="mono" style="font-size:17px; color:#475569; font-weight:600;">9/9 Pytest Geçti • Çevrimdışı Hazır</span>
+          <span class="mono" style="font-size:17px; color:#475569; font-weight:600;">12/12 Pytest Geçti • Çevrimdışı Hazır</span>
         </div>
       </section>
 
-      <!-- SLIDE 4: REAL NASA CORPUS & CV BENCHMARK -->
-      <section class="slide dark" data-title="Veri & Model Kıyaslaması" data-time="0:50"
-        data-notes="Modeli OpenML üzerindeki 4 gerçek NASA PROMISE külliyatıyla (JM1, KC1, PC1, KC2) eğittik. Mükerrer satırları temizleyerek 11.255 tekil gerçek modül elde ettik ve 5-katlı sızıntısız çapraz doğrulama ile Random Forest'ın 0.711 ROC-AUC ve 0.429 PR-AUC ile lider olduğunu doğruladık.">
+      <!-- SLIDE 4: REAL NASA CORPUS, CV BENCHMARK & LANGUAGE CALIBRATION -->
+      <section class="slide dark" data-title="Veri, Model & Dil Kalibrasyonu" data-time="0:50"
+        data-notes="Modelimizi OpenML üzerindeki 4 gerçek NASA PROMISE külliyatıyla eğittik; mükerrer satırları temizleyip 11.255 tekil modülde 0.711 ROC-AUC ve 0.429 PR-AUC elde ettik. Ayrıca Capers Jones ve Rosetta Code literatürüne dayanan yumuşatılmış dil katsayılarıyla C++, Java, Go, TypeScript ve Python dosyalarını aynı ölçekte adil kıyaslıyoruz.">
         <div class="slide-top">
-          <span class="kicker">03 / GERÇEK VERİ &amp; DOĞRULAMA</span>
+          <span class="kicker">03 / GERÇEK VERİ &amp; ÇOK DİLLİ KALİBRASYON</span>
           <span class="brand-mini"><img src="assets/revcode-mark.png" alt="" />Revcode</span>
         </div>
 
         <h2 class="h-title reveal d1">
-          <span class="grad-word mono cnt" data-to="11255" data-sep=".">11.255</span> gerçek NASA modülü ile sızıntısız doğrulama
+          <span class="grad-word mono cnt" data-to="11255" data-sep=".">11.255</span> gerçek NASA modülü ve diller arası adil ölçekleme
         </h2>
 
         <div class="two-col">
           <div class="dark-card reveal d2">
             <div class="kicker" style="font-size:14px;">NASA PROMISE EĞİTİM KÜLLİYATI (OPENML)</div>
-            <p class="dark-sub" style="color:#94A3B8; font-size:19px; margin:12px 0 0 0; line-height:1.5;">
-              Ham 14.625 kayıttaki mükerrer ve eksik satırlar temizlenerek sıfır veri sızıntılı <strong>11.255 tekil modül</strong> (%22.0 hata oranı) elde edildi.
+            <p class="dark-sub" style="color:#94A3B8; font-size:18px; margin:10px 0 0 0; line-height:1.48;">
+              Ham 14.625 kayıttaki mükerrer satırlar elenerek sızıntısız <strong>11.255 tekil modül</strong> (%22.0 hata oranı) elde edildi.
             </p>
             <div class="repo-grid">
               <div class="repo-tile">
-                <div class="mono" style="color:#38BDF8; font-weight:700; font-size:20px;">JM1 (C)</div>
-                <div class="mono" style="font-size:32px; font-weight:800; margin:6px 0;">8.824</div>
-                <div class="dark-sub" style="color:#94A3B8; font-size:15px;">Yer Kontrol • %22.7 hata</div>
+                <div class="mono" style="color:#38BDF8; font-weight:700; font-size:19px;">JM1 (C)</div>
+                <div class="mono" style="font-size:30px; font-weight:800; margin:4px 0;">8.824</div>
+                <div class="dark-sub" style="color:#94A3B8; font-size:14px;">Yer Kontrol • %22.7 hata</div>
               </div>
               <div class="repo-tile">
-                <div class="mono" style="color:#38BDF8; font-weight:700; font-size:20px;">KC1 (C++)</div>
-                <div class="mono" style="font-size:32px; font-weight:800; margin:6px 0;">1.192</div>
-                <div class="dark-sub" style="color:#94A3B8; font-size:15px;">Depolama • %26.4 hata</div>
+                <div class="mono" style="color:#38BDF8; font-weight:700; font-size:19px;">KC1 (C++)</div>
+                <div class="mono" style="font-size:30px; font-weight:800; margin:4px 0;">1.192</div>
+                <div class="dark-sub" style="color:#94A3B8; font-size:14px;">Depolama • %26.4 hata</div>
               </div>
               <div class="repo-tile">
-                <div class="mono" style="color:#38BDF8; font-weight:700; font-size:20px;">PC1 (C)</div>
-                <div class="mono" style="font-size:32px; font-weight:800; margin:6px 0;">948</div>
-                <div class="dark-sub" style="color:#94A3B8; font-size:15px;">Uydu Uçuş • %7.4 hata</div>
+                <div class="mono" style="color:#38BDF8; font-weight:700; font-size:19px;">PC1 (C)</div>
+                <div class="mono" style="font-size:30px; font-weight:800; margin:4px 0;">948</div>
+                <div class="dark-sub" style="color:#94A3B8; font-size:14px;">Uydu Uçuş • %7.4 hata</div>
               </div>
               <div class="repo-tile">
-                <div class="mono" style="color:#38BDF8; font-weight:700; font-size:20px;">KC2 (C++)</div>
-                <div class="mono" style="font-size:32px; font-weight:800; margin:6px 0;">369</div>
-                <div class="dark-sub" style="color:#94A3B8; font-size:15px;">Bilimsel Veri • %26.8 hata</div>
+                <div class="mono" style="color:#38BDF8; font-weight:700; font-size:19px;">KC2 (C++)</div>
+                <div class="mono" style="font-size:30px; font-weight:800; margin:4px 0;">369</div>
+                <div class="dark-sub" style="color:#94A3B8; font-size:14px;">Bilimsel Veri • %26.8 hata</div>
               </div>
             </div>
           </div>
@@ -912,8 +910,9 @@
               </tbody>
             </table>
 
-            <div style="margin-top:28px; padding:20px 22px; border-radius:14px; background:rgba(6,182,212,0.10); border:1px solid rgba(56,189,248,0.28); font-size:18px; line-height:1.5;">
-              <strong style="color:#38BDF8;">Neden PR-AUC?</strong> %22 hata oranlı dengesiz veride rastgele tahmin baz puanı <strong>0.220</strong>'dir; lider <strong>Random Forest (0.429)</strong> rastgele bazın yaklaşık <strong>2 katı</strong> kesinlik-duyarlılık dengesi üretir.
+            <div style="margin-top:20px; padding:18px 20px; border-radius:14px; background:rgba(6,182,212,0.10); border:1px solid rgba(56,189,248,0.28); font-size:17px; line-height:1.48;">
+              <strong style="color:#38BDF8;">Capers Jones &amp; Rosetta Code Dil Kalibrasyonu:</strong>
+              Boyut/hacim metrikleri <span class="mono">sqrt(LOC_FP / 21)</span> katsayısına bölünür (<span class="mono">Python 1.00x • TS 1.23x • Go 1.38x • C++/Java 1.59x</span>); <span class="mono">v(g)</span> akış karmaşıklığı korunur.
             </div>
           </div>
         </div>
@@ -921,7 +920,7 @@
 
       <!-- SLIDE 5: EFFORT-AWARE GAIN HERO STAT -->
       <section class="slide light" data-title="Efor Odaklı Kazanım (2.03x Lift)" data-time="0:45"
-        data-notes="Yazılım mühendisliğinde asıl soru kısıtlı QA bütçesiyle kaç hatayı yakaladığımızdır. Modülleri Revcode risk sırasına dizip yalnızca en riskli %20'lik kısmı incelediğimizde toplam hataların %40.5'ini yakalıyoruz — rastgele incelemeye göre 2.03 kat (Lift) daha verimli.">
+        data-notes="Yazılım mühendisliğinde asıl soru kısıtlı QA bütçesiyle kaç hatayı yakaladığımızdır. Modülleri Revcode risk sırasına dizip yalnızca en riskli %20'lik kısmı incelediğimizde toplam hataların %40.5'ini yakalıyoruz; ayrıca dinamik eşikle Eşik Üstü modülleri tek tıkla CSV olarak dışa aktarıyoruz.">
         <div class="slide-top">
           <span class="kicker">04 / EFOR ODAKLI QA ANALİTİĞİ</span>
           <span class="brand-mini"><img src="assets/revcode-mark.png" alt="" />Revcode</span>
@@ -932,21 +931,21 @@
         <div class="effort-layout">
           <div class="big-stat-card reveal d2">
             <div class="kicker" style="color:#38BDF8; font-size:15px;">TOP %20 QA BÜTÇESİ KAZANIMI</div>
-            <div class="giant-num grad-word" style="margin-top:18px;">
+            <div class="giant-num grad-word" style="margin-top:16px;">
               <span class="cnt" data-to="2.03" data-dec="2">2.03</span>x
             </div>
-            <div style="font-size:28px; font-weight:700; margin-top:10px; color:#F8FAFC;">Lift Çarpanı</div>
-            <p style="color:#94A3B8; font-size:20px; line-height:1.55; margin:20px 0 32px 0;">
-              Rastgele incelemede modüllerin %20'si yalnızca %20 hata bulur. Revcode önceliklendirmesi aynı eforla <strong>%40.5 hata yakalama</strong> sağlar.
+            <div style="font-size:27px; font-weight:700; margin-top:10px; color:#F8FAFC;">Lift Çarpanı</div>
+            <p style="color:#94A3B8; font-size:19px; line-height:1.52; margin:18px 0 28px 0;">
+              Rastgele incelemede modüllerin %20'si yalnızca %20 hata bulur. Revcode önceliklendirmesi aynı eforla <strong>%40.5 hata yakalama</strong> ve tek tıkla <strong>Eşik Üstü QA CSV</strong> çıktısı sunar.
             </p>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; border-top:1px solid rgba(148,163,184,0.2); padding-top:24px;">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; border-top:1px solid rgba(148,163,184,0.2); padding-top:22px;">
               <div>
-                <div class="mono" style="font-size:36px; font-weight:800; color:#38BDF8;">%<span class="cnt" data-to="40.5" data-dec="1">40.5</span></div>
+                <div class="mono" style="font-size:35px; font-weight:800; color:#38BDF8;">%<span class="cnt" data-to="40.5" data-dec="1">40.5</span></div>
                 <div style="font-size:15px; color:#94A3B8;">Top %20 Yakalama</div>
               </div>
               <div>
-                <div class="mono" style="font-size:36px; font-weight:800; color:#10B981;">11.255</div>
-                <div style="font-size:15px; color:#94A3B8;">OOF Test Modülü</div>
+                <div class="mono" style="font-size:35px; font-weight:800; color:#10B981;">0.429</div>
+                <div style="font-size:15px; color:#94A3B8;">PR-AUC (Baz: 0.220)</div>
               </div>
             </div>
           </div>
@@ -954,8 +953,8 @@
           <div class="chart-box reveal d3">
             <div style="display:flex; justify-content:space-between; align-items:baseline;">
               <div>
-                <div style="font-family:var(--font-display); font-size:26px; font-weight:700; color:#0F172A;">Kümülatif Hata Yakalama Eğrisi (Cumulative Gain)</div>
-                <div style="font-size:17px; color:#64748B;">İncelenen modül oranına göre yakalanan toplam hata yüzdesi</div>
+                <div style="font-family:var(--font-display); font-size:25px; font-weight:700; color:#0F172A;">Kümülatif Hata Yakalama Eğrisi (Cumulative Gain)</div>
+                <div style="font-size:16px; color:#64748B;">İncelenen modül oranına göre yakalanan toplam hata yüzdesi</div>
               </div>
               <span class="mono" style="background:#EEF2FF; color:#4338CA; padding:6px 14px; border-radius:999px; font-size:15px; font-weight:700;">%20 → %40.5</span>
             </div>
@@ -966,38 +965,38 @@
         </div>
       </section>
 
-      <!-- SLIDE 6: SHAP & WHAT-IF PRODUCT SHOWCASE -->
-      <section class="slide light" data-title="SHAP & Canlı What-If" data-time="0:50"
-        data-notes="Bir geliştiriciye sadece dosya riskli demek yetmez. Revcode hem SHAP ile hangi metriğin riski tetiklediğini açıklar hem de What-If simülatörüyle daha kod yazmadan risk düşüşünü kanıtlar: legacy_report_sync.py örneğinde karmaşıklık temiz ortancaya çekildiğinde risk %58.9'dan %37.0'a, yani 21.9 puan düşüyor.">
+      <!-- SLIDE 6: SHAP, GIT HOTSPOT & WHAT-IF PRODUCT SHOWCASE -->
+      <section class="slide light" data-title="SHAP, Git Hotspot & What-If" data-time="0:50"
+        data-notes="Revcode her modül için statik ML skorunu, Git süreç hotspot metriklerini ve SHAP kök nedenini bir arada gösterir. Ardından What-If simülatörüyle daha kod değiştirmeden risk düşüşünü hesaplar: legacy_report_sync.py dosyasında metrikler temiz referansa çekildiğinde risk %58.9'dan %37.0'a düşüyor.">
         <div class="slide-top">
-          <span class="kicker">05 / AÇIKLANABİLİRLİK &amp; SİMÜLASYON</span>
+          <span class="kicker">05 / AÇIKLANABİLİRLİK, GIT HOTSPOT &amp; SİMÜLASYON</span>
           <span class="brand-mini"><img src="assets/revcode-mark.png" alt="" />Revcode</span>
         </div>
 
-        <h2 class="h-title reveal d1">Sadece "riskli" demiyor; <span class="grad-word">nedenini ve çözümünü</span> kanıtlıyor</h2>
+        <h2 class="h-title reveal d1">Statik kök nedeni, <span class="grad-word">Git geçmişini ve çözümü</span> birleştiriyor</h2>
 
         <div class="showcase-grid">
-          <div style="display:flex; flex-direction:column; gap:22px;">
-            <div class="editorial-card reveal d2" style="padding:28px 30px;">
-              <div class="card-num" style="margin-bottom:8px;">LOCAL &amp; GLOBAL SHAP</div>
-              <h3 class="card-h" style="font-size:25px; margin-bottom:10px;">Şeffaf Kök Neden</h3>
-              <p class="body-text" style="font-size:19px;">
-                Her modül için hangi metriğin (<span class="mono">v(g)</span>, <span class="mono">loc</span>, <span class="mono">iv(g)</span>) riski artırdığını veya düşürdüğünü anında görselleştirir.
+          <div style="display:flex; flex-direction:column; gap:18px;">
+            <div class="editorial-card reveal d2" style="padding:24px 28px;">
+              <div class="card-num" style="margin-bottom:6px;">SHAP &amp; GIT HOTSPOT FÜZYONU</div>
+              <h3 class="card-h" style="font-size:23px; margin-bottom:8px;">Yapı + Süreç Şeffaflığı</h3>
+              <p class="body-text" style="font-size:18px;">
+                TreeSHAP ile <span class="mono">v(g)</span>, <span class="mono">loc</span>, <span class="mono">iv(g)</span> katkılarını ve <span class="mono">commit / yazar / churn</span> kaynaklı Git Hotspot etkisini ayrı ayrı gösterir.
               </p>
             </div>
 
-            <div class="editorial-card reveal d3" style="padding:28px 30px;">
-              <div class="card-num" style="margin-bottom:8px; color:#059669;">CANLI WHAT-IF SİMÜLASYONU</div>
-              <h3 class="card-h" style="font-size:25px; margin-bottom:10px;">Kod Yazmadan Etki Testi</h3>
-              <p class="body-text" style="font-size:19px;">
-                <span class="mono">legacy_report_sync.py</span> örneğinde metrikler temiz referansa çekildiğinde risk <strong>%58.9 → %37.0</strong>'a (<strong style="color:#059669;">-21.9 puan</strong>) iniyor.
+            <div class="editorial-card reveal d3" style="padding:24px 28px;">
+              <div class="card-num" style="margin-bottom:6px; color:#059669;">CANLI WHAT-IF REFACTORING</div>
+              <h3 class="card-h" style="font-size:23px; margin-bottom:8px;">Kod Yazmadan Etki Testi</h3>
+              <p class="body-text" style="font-size:18px;">
+                <span class="mono">legacy_report_sync.py</span> modülünde karmaşıklık temiz ortancaya çekildiğinde risk <strong>%58.9 → %37.0</strong> (<strong style="color:#059669;">-21.9 puan</strong>) düzeyine iner.
               </p>
             </div>
 
-            <div class="editorial-card reveal d4" style="padding:24px 30px; background:#0F172A; color:#F8FAFC; border-color:#1E293B;">
-              <div class="mono" style="font-size:15px; color:#38BDF8; font-weight:700;">STÜDYO (YAKLAŞIM 3)</div>
-              <div style="font-size:19px; color:#CBD5E1; margin-top:6px; line-height:1.45;">
-                Hazır NASA Core ile anında çalışır; kurumsal ekipler kendi etiketli CSV'siyle modeli tek tıkla güncelleyebilir.
+            <div class="editorial-card reveal d4" style="padding:22px 28px; background:#0F172A; color:#F8FAFC; border-color:#1E293B;">
+              <div class="mono" style="font-size:14px; color:#38BDF8; font-weight:700;">EŞİK ÜSTÜ CSV &amp; STÜDYO</div>
+              <div style="font-size:18px; color:#CBD5E1; margin-top:6px; line-height:1.44;">
+                Dinamik karar eşiğine göre <strong>Eşik Üstü</strong> etiketleme, filtrelenmiş QA CSV indirme ve Stüdyo özel model eğitimi.
               </div>
             </div>
           </div>
@@ -1007,7 +1006,7 @@
               <span class="b-dot" style="background:#FB7185;"></span>
               <span class="b-dot" style="background:#FBBF24;"></span>
               <span class="b-dot" style="background:#34D399;"></span>
-              <span class="browser-url">localhost:8000 — Revcode • Modüller &amp; What-If</span>
+              <span class="browser-url">localhost:8000 • Modüller, SHAP &amp; What-If</span>
             </div>
             <img src="assets/revcode_whatif_clean.png" alt="Revcode What-If Refactoring Ekranı" />
           </div>
@@ -1016,44 +1015,44 @@
 
       <!-- SLIDE 7: LIVE DEMO LAUNCHPAD -->
       <section class="slide dark" data-title="Canlı Demo Sahnesi" data-time="0:20 + 3:00 Demo"
-        data-notes="Şimdi çalışan Revcode uygulamasını açıp canlı gösterime geçelim. Sırasıyla 6 modüllük Python projesini tarayacağız, en riskli modülün SHAP grafiğini inceleyeceğiz, What-If ile refactoring etkisini canlı göreceğiz ve karar eşiği ile Stüdyo sekmesini göstereceğiz.">
+        data-notes="Şimdi çalışan Revcode uygulamasını açıp canlı gösterime geçelim. Sırasıyla 5 dilli örnek projeyi veya gerçek Revcode Git deposunu tarayacağız, dil normalizasyonunu ve Git Hotspot kartını göreceğiz, What-If ile riski düşürüp Eşik Üstü CSV indireceğiz.">
         <div class="slide-top">
           <span class="kicker">06 / CANLI DEMO</span>
           <span class="brand-mini"><img src="assets/revcode-mark.png" alt="" />Revcode</span>
         </div>
 
-        <h2 class="h-title reveal d1" style="font-size:70px;">
+        <h2 class="h-title reveal d1" style="font-size:68px;">
           Şimdi <span class="grad-word">canlı uygulamada</span> görelim
         </h2>
-        <p class="lead reveal d2">6 modüllük bir Python projesini 10 saniyede tarayıp riskleri düşürelim.</p>
+        <p class="lead reveal d2">Çok dilli bir projeyi ve gerçek Git geçmişini saniyeler içinde analiz edip önceliklendirelim.</p>
 
         <div class="demo-steps">
           <div class="demo-card reveal d2">
-            <div class="mono" style="color:#38BDF8; font-size:20px; font-weight:700;">ADIM 01</div>
-            <div style="font-family:var(--font-display); font-size:28px; font-weight:700; margin:14px 0 10px;">Proje Tarama</div>
-            <p class="dark-sub" style="color:#94A3B8; font-size:19px; line-height:1.5; margin:0;">
-              <strong>Analiz</strong> ekranında 6 Python dosyasını AST + Radon ile tek tıkla puanlama.
+            <div class="mono" style="color:#38BDF8; font-size:19px; font-weight:700;">ADIM 01</div>
+            <div style="font-family:var(--font-display); font-size:26px; font-weight:700; margin:12px 0 10px;">Polyglot &amp; Git Tarama</div>
+            <p class="dark-sub" style="color:#94A3B8; font-size:18px; line-height:1.48; margin:0;">
+              5 dilli (Python, C++, TS, Java, Go) projeyi veya gerçek yerel Git deposunu tek tıkla puanlama.
             </p>
           </div>
           <div class="demo-card reveal d3">
-            <div class="mono" style="color:#38BDF8; font-size:20px; font-weight:700;">ADIM 02</div>
-            <div style="font-family:var(--font-display); font-size:28px; font-weight:700; margin:14px 0 10px;">SHAP &amp; Kod Detayı</div>
-            <p class="dark-sub" style="color:#94A3B8; font-size:19px; line-height:1.5; margin:0;">
-              En riskli dosyada kök neden metrikleri ve fonksiyon karmaşıklık sınıfları.
+            <div class="mono" style="color:#38BDF8; font-size:19px; font-weight:700;">ADIM 02</div>
+            <div style="font-family:var(--font-display); font-size:26px; font-weight:700; margin:12px 0 10px;">Dil Dengesi &amp; Hotspot</div>
+            <p class="dark-sub" style="color:#94A3B8; font-size:18px; line-height:1.48; margin:0;">
+              Dil normalizasyonunu canlı açıp kapatma, dil filtreleri ve Git Hotspot füzyon kartı.
             </p>
           </div>
           <div class="demo-card reveal d4">
-            <div class="mono" style="color:#38BDF8; font-size:20px; font-weight:700;">ADIM 03</div>
-            <div style="font-family:var(--font-display); font-size:28px; font-weight:700; margin:14px 0 10px;">What-If Refactoring</div>
-            <p class="dark-sub" style="color:#94A3B8; font-size:19px; line-height:1.5; margin:0;">
-              Kaydırıcılarla karmaşıklığı düşürüp riskin anlık inişini izleme + QA CSV indirme.
+            <div class="mono" style="color:#38BDF8; font-size:19px; font-weight:700;">ADIM 03</div>
+            <div style="font-family:var(--font-display); font-size:26px; font-weight:700; margin:12px 0 10px;">SHAP &amp; What-If</div>
+            <p class="dark-sub" style="color:#94A3B8; font-size:18px; line-height:1.48; margin:0;">
+              Yerel SHAP kök nedenlerini inceleme ve kaydırıcılarla riskin anlık düşüşünü simüle etme.
             </p>
           </div>
           <div class="demo-card reveal d5">
-            <div class="mono" style="color:#38BDF8; font-size:20px; font-weight:700;">ADIM 04</div>
-            <div style="font-family:var(--font-display); font-size:28px; font-weight:700; margin:14px 0 10px;">Eşik &amp; Stüdyo</div>
-            <p class="dark-sub" style="color:#94A3B8; font-size:19px; line-height:1.5; margin:0;">
-              FN/FP eşik kalibrasyonu ve özel kurumsal veriyle model güncelleme ekranı.
+            <div class="mono" style="color:#38BDF8; font-size:19px; font-weight:700;">ADIM 04</div>
+            <div style="font-family:var(--font-display); font-size:26px; font-weight:700; margin:12px 0 10px;">Eşik Üstü CSV &amp; Stüdyo</div>
+            <p class="dark-sub" style="color:#94A3B8; font-size:18px; line-height:1.48; margin:0;">
+              Karar eşiği kalibrasyonu, tek tıkla <strong>Eşik Üstü CSV</strong> indirme ve özel model eğitimi.
             </p>
           </div>
         </div>
@@ -1068,40 +1067,40 @@
 
       <!-- SLIDE 8: CLOSING & ROADMAP -->
       <section class="slide dark" data-title="Kapanış & Yol Haritası" data-time="0:20"
-        data-notes="Özetle Revcode, gerçek NASA verisiyle sıfır bekleme süresinde çalışan, SHAP ile şeffaf açıklamalar sunan ve QA bütçesini 2 kattan fazla verimli kullanan bir platform. Sonraki aşamada GitHub geçmişi, çoklu dil desteği ve PR kalite botu hedefliyoruz. Teşekkürler, sorularınızı alabilirim.">
+        data-notes="Özetle Revcode; 12+ dili adil biçimde tarayan, Git süreç geçmişini statik ML riskiyle birleştiren, SHAP ile şeffaf açıklamalar sunan ve QA bütçesini 2.03 kat verimli kullanan bir platform. Sonraki aşamada çok dilli etiketli eğitim külliyatı, PR kalite botu ve zaman serisi risk takibi hedefliyoruz. Teşekkürler.">
         <div class="hero-wrap" style="align-items: center; text-align: center; padding-left: 0;">
-          <div class="hero-logo-halo reveal d1" style="margin-bottom: 28px;">
+          <div class="hero-logo-halo reveal d1" style="margin-bottom: 26px;">
             <img src="assets/revcode-mark.png" alt="Revcode Logo" />
           </div>
 
           <div class="kicker reveal d1" style="margin-bottom: 12px;">SONRAKİ ADIMLAR &amp; KAPANIŞ</div>
-          <h2 class="hero-headline reveal d2" style="font-size:68px; max-width: 1300px; margin-bottom: 18px;">
+          <h2 class="hero-headline reveal d2" style="font-size:66px; max-width: 1320px; margin-bottom: 18px;">
             Veriye Dayalı <span class="grad-word">Yazılım Kalitesi</span>
           </h2>
 
-          <div class="triad reveal d3" style="max-width: 1460px; width: 100%; margin-top: 32px; text-align: left;">
-            <div class="dark-card" style="padding: 28px 30px;">
+          <div class="triad reveal d3" style="max-width: 1480px; width: 100%; margin-top: 28px; text-align: left;">
+            <div class="dark-card" style="padding: 26px 28px;">
               <div class="mono" style="color:#38BDF8; font-size:15px; font-weight:700;">YOL HARİTASI 01</div>
-              <div style="font-family:var(--font-display); font-size:25px; font-weight:700; margin:10px 0 8px;">GitHub Hotspot Churn</div>
-              <p class="dark-sub" style="color:#94A3B8; font-size:18px; margin:0; line-height:1.45;">Statik metrikleri Git değişim sıklığı ve commit geçmişiyle birleştirme.</p>
+              <div style="font-family:var(--font-display); font-size:24px; font-weight:700; margin:10px 0 8px;">Çok Dilli Etiketli Eğitim</div>
+              <p class="dark-sub" style="color:#94A3B8; font-size:18px; margin:0; line-height:1.45;">Python, TS, Java ve Go açık kaynak hata kayıtlarıyla doğrudan çok dilli çekirdek eğitimi.</p>
             </div>
-            <div class="dark-card" style="padding: 28px 30px;">
+            <div class="dark-card" style="padding: 26px 28px;">
               <div class="mono" style="color:#38BDF8; font-size:15px; font-weight:700;">YOL HARİTASI 02</div>
-              <div style="font-family:var(--font-display); font-size:25px; font-weight:700; margin:10px 0 8px;">Çoklu Dil AST Tarayıcı</div>
-              <p class="dark-sub" style="color:#94A3B8; font-size:18px; margin:0; line-height:1.45;">Python yanında C/C++, Java ve TypeScript projelerini doğrudan tarama.</p>
+              <div style="font-family:var(--font-display); font-size:24px; font-weight:700; margin:10px 0 8px;">CI/CD Pull Request Botu</div>
+              <p class="dark-sub" style="color:#94A3B8; font-size:18px; margin:0; line-height:1.45;">Her PR açılışında değişen dosyaların birleşik risk farkını otomatik raporlayan kalite kapısı.</p>
             </div>
-            <div class="dark-card" style="padding: 28px 30px;">
+            <div class="dark-card" style="padding: 26px 28px;">
               <div class="mono" style="color:#38BDF8; font-size:15px; font-weight:700;">YOL HARİTASI 03</div>
-              <div style="font-family:var(--font-display); font-size:25px; font-weight:700; margin:10px 0 8px;">CI/CD Pull Request Botu</div>
-              <p class="dark-sub" style="color:#94A3B8; font-size:18px; margin:0; line-height:1.45;">Her PR açılışında risk değişimini otomatik raporlayan kalite kapısı.</p>
+              <div style="font-family:var(--font-display); font-size:24px; font-weight:700; margin:10px 0 8px;">Zaman Serisi Risk İzleme</div>
+              <p class="dark-sub" style="color:#94A3B8; font-size:18px; margin:0; line-height:1.45;">Sürümler boyunca teknik borç ve hotspot evrimini PostgreSQL üzerinde izleyen kurumsal panel.</p>
             </div>
           </div>
 
-          <div class="reveal d4" style="margin-top: 52px; font-family:var(--font-display); font-size:38px; font-weight:700;">
+          <div class="reveal d4" style="margin-top: 48px; font-family:var(--font-display); font-size:38px; font-weight:700;">
             Teşekkürler &amp; Sorularınız
           </div>
           <div class="reveal d5 mono" style="margin-top: 10px; font-size:18px; color:#64748B;">
-            Revcode v2.0 • FastAPI + React + NASA PROMISE Core
+            Revcode v2.1 • Polyglot AST + Git Process Fusion + NASA PROMISE Core
           </div>
         </div>
       </section>
@@ -1260,7 +1259,6 @@
       window.toggleOverview = () => overviewModal.classList.toggle('open');
       window.toggleTheme = () => document.body.classList.toggle('theme-light');
 
-      // Populate overview grid
       slides.forEach((s, idx) => {
         const card = document.createElement('div');
         card.className = 'overview-item';

@@ -2,8 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   analyzeCodeFiles,
+  analyzeGitTarget,
   analyzeMetricsCsv,
   analyzeSampleCsv,
+  analyzeSamplePolyglot,
   analyzeSampleProject,
   fetchEngine,
   fetchWorkspace,
@@ -57,6 +59,8 @@ export default function App() {
       decision_threshold?: number;
       qa_budget_pct?: number;
       active_engine_mode?: 'nasa_core' | 'custom';
+      language_normalization?: boolean;
+      git_weight?: number;
     }) => {
       try {
         const res = await patchSettings(patch);
@@ -94,10 +98,15 @@ export default function App() {
                 loading={loading}
                 error={error}
                 onScanCodeFiles={(files) => runWorkspaceAction(() => analyzeCodeFiles(files))}
+                onScanGitTarget={(target) => runWorkspaceAction(() => analyzeGitTarget(target))}
                 onScanCsvFile={(file) => runWorkspaceAction(() => analyzeMetricsCsv(file))}
+                onLoadSamplePolyglot={() => runWorkspaceAction(analyzeSamplePolyglot)}
                 onLoadSampleProject={() => runWorkspaceAction(analyzeSampleProject)}
                 onLoadSampleCsv={() => runWorkspaceAction(analyzeSampleCsv)}
                 onResetWorkspace={() => runWorkspaceAction(resetWorkspace)}
+                onToggleLanguageNormalization={(enabled) =>
+                  handleUpdateSettings({ language_normalization: enabled })
+                }
                 onInspectModule={(rowIdx) => {
                   setSelectedRowIndex(rowIdx);
                   setActiveTab('modules');
@@ -112,6 +121,9 @@ export default function App() {
                 selectedRowIndex={selectedRowIndex}
                 onSelectRowIndex={setSelectedRowIndex}
                 onGoToAnalyze={() => setActiveTab('analyze')}
+                onToggleLanguageNormalization={(enabled) =>
+                  handleUpdateSettings({ language_normalization: enabled })
+                }
               />
             )}
 
@@ -138,10 +150,10 @@ export default function App() {
           <div className="flex items-center gap-2">
             <img src="/revcode-mark.png" alt="" aria-hidden="true" className="h-4 w-4" />
             <span className="font-semibold text-slate-700">Revcode</span>
-            <span>• Code Risk &amp; Refactoring Intelligence</span>
+            <span>• Polyglot Code Risk &amp; Git Process Intelligence</span>
           </div>
           <span className="font-mono-num text-slate-400">
-            SHAP • Effort-Aware Analytics • Radon AST
+            12+ Dil AST • Dil Kalibrasyonu • Git Hotspot • SHAP
           </span>
         </div>
       </footer>

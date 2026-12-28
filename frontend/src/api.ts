@@ -41,6 +41,8 @@ export async function patchSettings(payload: {
   decision_threshold?: number;
   qa_budget_pct?: number;
   active_engine_mode?: 'nasa_core' | 'custom';
+  language_normalization?: boolean;
+  git_weight?: number;
 }): Promise<{ engine: EnginePayload; workspace: WorkspacePayload }> {
   const res = await fetch('/api/settings', {
     method: 'PATCH',
@@ -52,6 +54,20 @@ export async function patchSettings(payload: {
 
 export async function analyzeSampleProject(): Promise<WorkspacePayload> {
   const res = await fetch('/api/analyze/sample-project', { method: 'POST' });
+  return handleJson<WorkspacePayload>(res);
+}
+
+export async function analyzeSamplePolyglot(): Promise<WorkspacePayload> {
+  const res = await fetch('/api/analyze/sample-polyglot', { method: 'POST' });
+  return handleJson<WorkspacePayload>(res);
+}
+
+export async function analyzeGitTarget(target: string): Promise<WorkspacePayload> {
+  const res = await fetch('/api/analyze/git', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ target }),
+  });
   return handleJson<WorkspacePayload>(res);
 }
 

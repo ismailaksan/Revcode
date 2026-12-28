@@ -1,18 +1,111 @@
-"""Isolated single-file Python static metric extraction (Radon) and hybrid defect risk estimation."""
+"""Polyglot static code metric extraction (Radon + Lizard + Pygments), language calibration, and risk analysis."""
 
 from __future__ import annotations
 
 import ast
-from dataclasses import dataclass
+import math
+from dataclasses import dataclass, field
+from pathlib import PurePosixPath
+from typing import Mapping
 
+import lizard
 import numpy as np
 import pandas as pd
 from imblearn.pipeline import Pipeline as ImbPipeline
+from pygments import lex
+from pygments.lexers import TextLexer, get_lexer_for_filename
+from pygments.token import Comment, Keyword, Literal, Name, Operator, Punctuation, Text
 from radon.complexity import cc_rank, cc_visit
 from radon.metrics import h_visit, mi_rank, mi_visit
 from radon.raw import analyze as raw_analyze
 
 from src.modeling import assign_risk_tier
+
+SUPPORTED_CODE_EXTENSIONS: dict[str, str] = {
+    ".py": "Python",
+    ".c": "C",
+    ".h": "C",
+    ".cpp": "C++",
+    ".cc": "C++",
+    ".cxx": "C++",
+    ".hpp": "C++",
+    ".hh": "C++",
+    ".java": "Java",
+    ".ts": "TypeScript",
+    ".tsx": "TypeScript",
+    ".js": "JavaScript",
+    ".jsx": "JavaScript",
+    ".mjs": "JavaScript",
+    ".go": "Go",
+    ".cs": "C#",
+    ".rs": "Rust",
+    ".kt": "Kotlin",
+    ".php": "PHP",
+    ".rb": "Ruby",
+}
+
+# Empirical syntactic verbosity multipliers grounded in:
+# 1) Capers Jones, "Applied Software Measurement" — LOC per Function Point (LOC/FP):
+#    Python ~21, Ruby ~21, JS ~24, Go ~40, C++ ~53, Java ~53, C# ~55, C ~60 (lower bound of 60-170).
+# 2) Nanz & Furia (2015), "A Comparative Study of Programming Languages in Rosetta Code" (ICSE):
+#    Scripting languages (Python) are ~1.5x-3x more concise than enterprise OOP (Java/C++/C#).
+# We use conservative damped scaling sqrt(LOC_FP / 21.0) so verbose languages are fairly
+# deflated without over-penalizing or zeroing out low-level C/C++ structural size signals.
+LANGUAGE_VERBOSITY_FACTORS: dict[str, float] = {
+    "Python": 1.00,
+    "Ruby": 1.00,
+    "JavaScript": 1.07,
+    "PHP": 1.18,
+    "Kotlin": 1.21,
+    "TypeScript": 1.23,
+    "Rust": 1.33,
+    "Go": 1.38,
+    "C++": 1.59,
+    "Java": 1.59,
+    "C#": 1.62,
+    "C": 1.69,
+}
+
+SIZE_SCALED_METRICS: tuple[str, ...] = (
+    "loc",
+    "lOCode",
+    "lOComment",
+    "lOBlank",
+    "lOCodeAndComment",
+    "n",
+    "total_Op",
+    "total_Opnd",
+    "v",
+    "e",
+    "b",
+    "t",
+)
+
+VOCAB_SCALED_METRICS: tuple[str, ...] = (
+    "uniq_Op",
+    "uniq_Opnd",
+)
+
+POLYGLOT_DECISION_KEYWORDS: frozenset[str] = frozenset(
+    {
+        "if",
+        "elif",
+        "for",
+        "foreach",
+        "while",
+        "case",
+        "catch",
+        "except",
+        "match",
+        "when",
+    }
+)
+
+POLYGLOT_DECISION_OPERATORS: frozenset[str] = frozenset({"&&", "||", "?", "??", "and", "or"})
+
+POLYGLOT_UNSTRUCTURED_JUMPS: frozenset[str] = frozenset(
+    {"break", "continue", "goto", "throw", "raise", "panic", "catch", "except"}
+)
 
 SAMPLE_COMPLEX_PYTHON_CODE: str = '''"""Sample order billing and discount processor for live static defect risk analysis."""
 
@@ -89,7 +182,7 @@ def process_enterprise_order(order, customer, inventory, promo_rules, tax_table)
 
 @dataclass
 class PythonStaticAnalysisResult:
-    """Extracted static code metrics, function-level breakdown, and hybrid defect risk assessment."""
+    """Extracted static code metrics, function-level breakdown, language metadata, and defect risk."""
 
     filename: str
     promise_metrics: dict[str, float]
@@ -105,15 +198,51 @@ class PythonStaticAnalysisResult:
     matched_feature_ratio: float
     risk_tier: str
     recommendations_tr: list[str]
+    language: str = "Python"
+    language_verbosity: float = 1.0
+    calibrated_promise_metrics: dict[str, float] = field(default_factory=dict)
+
+
+def detect_language_from_filename(filename: str) -> str | None:
+    """Detect programming language name from file extension, or None if unsupported."""
+    posix = PurePosixPath(filename.replace("\\", "/"))
+    suffix = posix.suffix.lower()
+    return SUPPORTED_CODE_EXTENSIONS.get(suffix)
+
+
+def calibrate_metrics_for_language(
+    raw_metrics: Mapping[str, float],
+    language: str,
+) -> dict[str, float]:
+    """
+    Normalize language-dependent size and Halstead volume metrics onto a common cross-language scale.
+
+    Verbose brace/boilerplate languages (Java, C#, C++, Go, TypeScript) have size/token metrics
+    deflated by their empirical verbosity factor so polyglot modules compete on logical complexity
+    rather than syntactic verbosity. Topological complexity (v(g), ev(g), iv(g), branchCount) is preserved.
+    """
+    factor = float(LANGUAGE_VERBOSITY_FACTORS.get(language, 1.0))
+    calibrated = {k: float(v) for k, v in raw_metrics.items()}
+    if abs(factor - 1.0) < 1e-6:
+        return calibrated
+
+    for col in SIZE_SCALED_METRICS:
+        if col in calibrated:
+            calibrated[col] = round(calibrated[col] / factor, 4)
+
+    sqrt_factor = math.sqrt(factor)
+    for col in VOCAB_SCALED_METRICS:
+        if col in calibrated:
+            calibrated[col] = round(calibrated[col] / sqrt_factor, 4)
+
+    # Keep Halstead derived ratios consistent after calibration
+    if calibrated.get("d", 0.0) > 0:
+        calibrated["i"] = round(calibrated["v"] / calibrated["d"], 2)
+    return calibrated
 
 
 def _count_ast_structural_proxies(tree: ast.AST, file_vg: float) -> tuple[float, float]:
-    """
-    Approximate McCabe essential complexity ev(g) and design complexity iv(g) from Python AST.
-
-    - ev(g) rises with unstructured control-flow jumps (break, continue, early nested returns, try/except).
-    - iv(g) rises with decision branches coupled to function/method calls.
-    """
+    """Approximate McCabe essential complexity ev(g) and design complexity iv(g) from Python AST."""
     unstructured_jumps = 0
     call_coupled_branches = 0
 
@@ -131,9 +260,7 @@ def _count_ast_structural_proxies(tree: ast.AST, file_vg: float) -> tuple[float,
 
 
 def extract_python_metrics(source_code: str) -> tuple[dict[str, float], float, str, pd.DataFrame, float, float]:
-    """
-    Parse Python source code with Radon + AST and map measurements to NASA PROMISE metrics.
-    """
+    """Parse Python source code with Radon + AST and map measurements to NASA PROMISE metrics."""
     if not source_code or not source_code.strip():
         raise ValueError("Python source code cannot be empty.")
 
@@ -148,7 +275,6 @@ def extract_python_metrics(source_code: str) -> tuple[dict[str, float], float, s
     mi_score = float(mi_visit(source_code, multi=True))
     mi_grade = str(mi_rank(mi_score))
 
-    # Separate callable blocks (functions/methods) from class containers to avoid double counting
     callable_blocks = [b for b in cc_blocks if getattr(b, "letter", "") in ("F", "M")]
     if not callable_blocks and cc_blocks:
         callable_blocks = list(cc_blocks)
@@ -178,7 +304,6 @@ def extract_python_metrics(source_code: str) -> tuple[dict[str, float], float, s
         max_cc = float(max(complexities))
         avg_cc = float(np.mean(complexities))
     else:
-        # Script-level top-level branching without def blocks
         top_decisions = sum(
             1
             for node in ast.walk(tree)
@@ -242,6 +367,199 @@ def extract_python_metrics(source_code: str) -> tuple[dict[str, float], float, s
     return promise_metrics, mi_score, mi_grade, functions_df, max_cc, avg_cc
 
 
+def _extract_non_python_metrics(
+    source_code: str,
+    filename: str,
+) -> tuple[dict[str, float], float, str, pd.DataFrame, float, float]:
+    """
+    Extract 21 NASA PROMISE metrics, function-level complexity, and Maintainability Index
+    for C, C++, Java, TypeScript, JavaScript, Go, C#, Rust, Kotlin, PHP, and Ruby using Lizard + Pygments.
+    """
+    if not source_code or not source_code.strip():
+        raise ValueError("Source code cannot be empty.")
+
+    try:
+        lexer = get_lexer_for_filename(filename, stripnl=False)
+    except Exception:
+        lexer = TextLexer(stripnl=False)
+
+    lines = source_code.splitlines()
+    loc = float(len(lines))
+    blank_lines = sum(1 for ln in lines if not ln.strip())
+
+    # Tokenize once with Pygments to measure per-line code/comment presence and Halstead operators/operands
+    line_has_code = [False] * max(len(lines), 1)
+    line_has_comment = [False] * max(len(lines), 1)
+
+    operators: list[str] = []
+    operands: list[str] = []
+    decision_tokens = 0
+    unstructured_jumps = 0
+    call_like_tokens = 0
+
+    cur_line = 0
+    prev_tok_was_name = False
+
+    for ttype, val in lex(source_code, lexer):
+        newlines = val.count("\n")
+        if ttype in Text or not val.strip():
+            cur_line = min(cur_line + newlines, max(len(lines) - 1, 0))
+            continue
+
+        stripped = val.strip()
+        span_lines = range(cur_line, min(cur_line + newlines + 1, len(lines)))
+
+        if ttype in Comment:
+            for idx in span_lines:
+                if lines[idx].strip():
+                    line_has_comment[idx] = True
+        else:
+            for idx in span_lines:
+                if lines[idx].strip():
+                    line_has_code[idx] = True
+
+            if ttype in Keyword:
+                operators.append(stripped)
+                low = stripped.lower()
+                if low in POLYGLOT_DECISION_KEYWORDS:
+                    decision_tokens += 1
+                if low in POLYGLOT_UNSTRUCTURED_JUMPS:
+                    unstructured_jumps += 1
+                prev_tok_was_name = False
+            elif ttype in Operator:
+                operators.append(stripped)
+                if stripped in POLYGLOT_DECISION_OPERATORS:
+                    decision_tokens += 1
+                prev_tok_was_name = False
+            elif ttype in Punctuation:
+                if stripped in ("(", "{", "[", ";", ",", "."):
+                    operators.append(stripped)
+                if stripped == "(" and prev_tok_was_name:
+                    call_like_tokens += 1
+                prev_tok_was_name = False
+            elif ttype in Name or ttype in Literal:
+                operands.append(stripped)
+                prev_tok_was_name = ttype in Name
+            else:
+                prev_tok_was_name = False
+
+        cur_line = min(cur_line + newlines, max(len(lines) - 1, 0))
+
+    lo_code_and_comment = float(
+        sum(1 for c, cm in zip(line_has_code, line_has_comment) if c and cm)
+    )
+    lo_code = float(sum(1 for c, cm in zip(line_has_code, line_has_comment) if c and not cm))
+    lo_comment = float(sum(1 for c, cm in zip(line_has_code, line_has_comment) if cm and not c))
+    lo_blank = float(blank_lines)
+
+    # Function-level cyclomatic complexity via Lizard
+    liz = lizard.analyze_file.analyze_source_code(filename, source_code)
+    fn_rows: list[dict[str, object]] = []
+    complexities: list[float] = []
+    decision_points = 0
+
+    for fn in liz.function_list:
+        comp = float(fn.cyclomatic_complexity)
+        complexities.append(comp)
+        decision_points += max(int(comp) - 1, 0)
+        start_ln = int(getattr(fn, "start_line", 1))
+        end_ln = int(getattr(fn, "end_line", start_ln))
+        fn_rows.append(
+            {
+                "Fonksiyon / Metot": str(fn.name),
+                "Başlangıç Satırı": start_ln,
+                "Satır Uzunluğu": max(end_ln - start_ln + 1, int(getattr(fn, "length", 1))),
+                "Karmaşıklık v(g)": int(comp),
+                "Risk Sınıfı (A-F)": str(cc_rank(comp)),
+            }
+        )
+
+    if complexities:
+        file_vg = float(max(1 + decision_points, 1 + int(decision_tokens * 0.5)))
+        max_cc = float(max(complexities))
+        avg_cc = float(np.mean(complexities))
+    else:
+        file_vg = float(1 + decision_tokens)
+        max_cc = file_vg
+        avg_cc = file_vg
+
+    functions_df = pd.DataFrame(fn_rows)
+    if not functions_df.empty:
+        functions_df = functions_df.sort_values(by="Karmaşıklık v(g)", ascending=False).reset_index(drop=True)
+
+    evg = float(np.clip(1 + unstructured_jumps, 1.0, max(file_vg, 1.0)))
+    coupled_est = min(int(round(file_vg * 0.65)), max(1, call_like_tokens // 2))
+    ivg = float(np.clip(1 + coupled_est, 1.0, max(file_vg, 1.0)))
+    branch_count = float(1 if file_vg <= 1 else 2 * (file_vg - 1) + 1)
+
+    # Halstead Software Science computations
+    h1 = float(max(len(set(operators)), 1))
+    h2 = float(max(len(set(operands)), 1))
+    N1 = float(max(len(operators), 1))
+    N2 = float(max(len(operands), 1))
+    n_len = N1 + N2
+    vocab = max(h1 + h2, 2.0)
+    volume = float(round(n_len * math.log2(vocab), 2))
+    difficulty = float(round((h1 / 2.0) * (N2 / h2), 2))
+    level = float(round(1.0 / difficulty, 4)) if difficulty > 0 else 1.0
+    intelligence = float(round(volume / difficulty, 2)) if difficulty > 0 else volume
+    effort = float(round(difficulty * volume, 2))
+    time_est = float(round(effort / 18.0, 2))
+    bugs_est = float(round(volume / 3000.0, 4))
+
+    # SEI Maintainability Index (0..100 scale compatible with Radon)
+    sloc_for_mi = max(lo_code + lo_code_and_comment, 1.0)
+    vol_for_mi = max(volume, 1.0)
+    comment_ratio = (lo_comment + lo_code_and_comment) / max(loc, 1.0)
+    raw_mi = (
+        171.0
+        - 5.2 * math.log(vol_for_mi)
+        - 0.23 * file_vg
+        - 16.2 * math.log(sloc_for_mi)
+        + 50.0 * math.sin(math.sqrt(2.4 * comment_ratio))
+    )
+    mi_score = float(round(np.clip((raw_mi / 171.0) * 100.0, 0.0, 100.0), 2))
+    mi_grade = str(mi_rank(mi_score))
+
+    promise_metrics: dict[str, float] = {
+        "loc": loc,
+        "v(g)": file_vg,
+        "ev(g)": evg,
+        "iv(g)": ivg,
+        "n": n_len,
+        "v": volume,
+        "l": level,
+        "d": difficulty,
+        "i": intelligence,
+        "e": effort,
+        "b": bugs_est,
+        "t": time_est,
+        "lOCode": lo_code,
+        "lOComment": lo_comment,
+        "lOBlank": lo_blank,
+        "lOCodeAndComment": lo_code_and_comment,
+        "uniq_Op": h1,
+        "uniq_Opnd": h2,
+        "total_Op": N1,
+        "total_Opnd": N2,
+        "branchCount": branch_count,
+    }
+    return promise_metrics, mi_score, mi_grade, functions_df, max_cc, avg_cc
+
+
+def extract_polyglot_metrics(
+    source_code: str,
+    filename: str,
+) -> tuple[str, dict[str, float], float, str, pd.DataFrame, float, float]:
+    """Dispatch source code extraction to Radon (Python) or Lizard+Pygments (all other languages)."""
+    language = detect_language_from_filename(filename) or "Python"
+    if language == "Python":
+        metrics, mi, rank, fn_df, max_cc, avg_cc = extract_python_metrics(source_code)
+    else:
+        metrics, mi, rank, fn_df, max_cc, avg_cc = _extract_non_python_metrics(source_code, filename)
+    return language, metrics, mi, rank, fn_df, max_cc, avg_cc
+
+
 def _compute_static_rule_risk(
     metrics: dict[str, float],
     mi_score: float,
@@ -252,9 +570,8 @@ def _compute_static_rule_risk(
     loc = metrics["loc"]
     effort = metrics["e"]
     bugs = metrics["b"]
-    comment_ratio = metrics["lOComment"] / max(loc, 1.0)
+    comment_ratio = (metrics["lOComment"] + metrics.get("lOCodeAndComment", 0.0)) / max(loc, 1.0)
 
-    # Smooth normalized risk components based on IEEE / McCabe / Oman thresholds
     cc_component = np.clip((max(max_cc, vg * 0.75) - 4.0) / 22.0, 0.0, 1.0)
     mi_component = np.clip((78.0 - mi_score) / 55.0, 0.0, 1.0)
     effort_component = np.clip(np.log1p(effort) / np.log1p(120000.0), 0.0, 1.0)
@@ -275,7 +592,7 @@ def _compute_static_rule_risk(
     if max_cc >= 15 or vg >= 20:
         advice.append(
             f"Döngüsel karmaşıklık yüksek (v(g)={int(vg)}, maks. fonksiyon={int(max_cc)}). "
-            "İç içe if/elif bloklarını Guard Clause ve küçük yardımcı fonksiyonlara bölün."
+            "İç içe karar bloklarını erken dönüş (Guard Clause) ve küçük yardımcı fonksiyonlara bölün."
         )
     elif max_cc >= 10:
         advice.append(
@@ -298,7 +615,7 @@ def _compute_static_rule_risk(
     if loc > 30 and comment_ratio < 0.06:
         advice.append(
             f"Dokümantasyon yoğunluğu düşük (%{comment_ratio * 100:.1f}). "
-            "Kritik iş kuralları için docstring ve açıklayıcı yorum ekleyin."
+            "Kritik iş kuralları için açıklayıcı yorum ve arayüz dokümantasyonu ekleyin."
         )
 
     if not advice:
@@ -310,23 +627,32 @@ def _compute_static_rule_risk(
     return rule_prob, advice
 
 
-def analyze_python_file(
+def analyze_source_file(
     source_code: str,
     filename: str = "uploaded_module.py",
     trained_pipeline: ImbPipeline | None = None,
     reference_X: pd.DataFrame | None = None,
+    normalize_language: bool = True,
 ) -> PythonStaticAnalysisResult:
     """
-    Perform isolated single-file static analysis and compute hybrid model + rule defect risk.
+    Perform polyglot single-file static analysis, apply language verbosity calibration,
+    and compute hybrid model + rule defect risk.
     """
-    promise_metrics, mi_score, mi_grade, functions_df, max_cc, avg_cc = extract_python_metrics(source_code)
-    rule_prob, advice = _compute_static_rule_risk(promise_metrics, mi_score=mi_score, max_cc=max_cc)
+    language, raw_metrics, mi_score, mi_grade, functions_df, max_cc, avg_cc = extract_polyglot_metrics(
+        source_code=source_code,
+        filename=filename,
+    )
+    verbosity = float(LANGUAGE_VERBOSITY_FACTORS.get(language, 1.0))
+    calibrated_metrics = calibrate_metrics_for_language(raw_metrics, language=language)
+    scoring_metrics = calibrated_metrics if normalize_language else raw_metrics
+
+    rule_prob, advice = _compute_static_rule_risk(scoring_metrics, mi_score=mi_score, max_cc=max_cc)
 
     model_prob: float | None = None
     matched_ratio = 0.0
 
     if trained_pipeline is not None and reference_X is not None and not reference_X.empty:
-        promise_lower_map = {k.lower(): v for k, v in promise_metrics.items()}
+        promise_lower_map = {k.lower(): v for k, v in scoring_metrics.items()}
         medians = reference_X.median(numeric_only=True)
         aligned_values: dict[str, float] = {}
         matched_count = 0
@@ -354,7 +680,7 @@ def analyze_python_file(
 
     return PythonStaticAnalysisResult(
         filename=filename,
-        promise_metrics=promise_metrics,
+        promise_metrics=raw_metrics,
         maintainability_index=mi_score,
         maintainability_rank=mi_grade,
         max_function_cc=max_cc,
@@ -367,4 +693,23 @@ def analyze_python_file(
         matched_feature_ratio=matched_ratio,
         risk_tier=risk_tier,
         recommendations_tr=advice,
+        language=language,
+        language_verbosity=verbosity,
+        calibrated_promise_metrics=calibrated_metrics,
+    )
+
+
+def analyze_python_file(
+    source_code: str,
+    filename: str = "uploaded_module.py",
+    trained_pipeline: ImbPipeline | None = None,
+    reference_X: pd.DataFrame | None = None,
+) -> PythonStaticAnalysisResult:
+    """Backwards-compatible Python static analysis entrypoint."""
+    return analyze_source_file(
+        source_code=source_code,
+        filename=filename,
+        trained_pipeline=trained_pipeline,
+        reference_X=reference_X,
+        normalize_language=False,
     )

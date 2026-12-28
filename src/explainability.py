@@ -96,7 +96,7 @@ def build_module_priority_table(
             "Modül ID": module_ids.astype(str).to_numpy(),
             "Risk Olasılığı (%)": np.round(probs * 100.0, 2),
             "Risk Seviyesi": tiers,
-            "Tahmin (Eşik)": np.where(predicted_flag == 1, "Hatalı", "Temiz"),
+            "Tahmin (Eşik)": np.where(predicted_flag == 1, "Eşik Üstü", "Temiz"),
         }
     )
 

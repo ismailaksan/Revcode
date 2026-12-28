@@ -78,6 +78,9 @@ export interface EnginePayload {
   base_defect_rate: number;
   decision_threshold: number;
   qa_budget_pct: number;
+  language_normalization?: boolean;
+  git_weight?: number;
+  supported_extensions?: string[];
   corpus_repos: CorpusRepo[];
   comparison: ModelBenchmarkRow[];
   threshold_metrics: ThresholdMetrics;
@@ -104,11 +107,36 @@ export interface CodeMetaSummary {
   static_rule_risk_pct: number;
 }
 
+export interface GitProcessMeta {
+  commit_count: number;
+  unique_authors: number;
+  added_lines: number;
+  deleted_lines: number;
+  churn_lines: number;
+  recent_commits_30d: number;
+  days_since_last_commit: number;
+  is_hotspot: boolean;
+  process_risk_pct: number;
+}
+
+export interface LanguageBreakdownItem {
+  language: string;
+  count: number;
+  avg_risk_pct: number;
+  verbosity_factor: number;
+}
+
 export interface WorkspaceModuleItem {
   rank: number;
   row_index: number;
   module_id: string;
+  language?: string;
+  language_verbosity?: number;
+  language_percentile?: number | null;
   risk_pct: number;
+  static_risk_pct?: number;
+  git_risk_pct?: number | null;
+  is_hotspot?: boolean;
   risk_probability: number;
   risk_tier: RiskTier;
   flagged_at_threshold: boolean;
@@ -118,16 +146,22 @@ export interface WorkspaceModuleItem {
   effort: number | null;
   metrics: Record<string, number>;
   code_meta?: CodeMetaSummary;
+  git_meta?: GitProcessMeta | null;
 }
 
 export interface WorkspacePayload {
   has_workspace: boolean;
   source_label?: string;
-  source_kind?: 'python_code' | 'metrics_csv';
+  source_kind?: 'python_code' | 'polyglot_code' | 'metrics_csv';
   engine_used_title?: string;
   engine_used_model?: string;
   engine_fallback_notice?: string | null;
   decision_threshold?: number;
+  language_normalization?: boolean;
+  git_weight?: number;
+  has_git_metrics?: boolean;
+  hotspot_count?: number;
+  language_breakdown?: LanguageBreakdownItem[];
   total_modules?: number;
   high_risk_count?: number;
   medium_risk_count?: number;
@@ -173,7 +207,14 @@ export interface FunctionComplexityRow {
 export interface ModuleDetailPayload {
   row_index: number;
   module_id: string;
+  language?: string;
+  language_verbosity?: number;
+  language_percentile?: number | null;
+  language_normalization_active?: boolean;
   risk_pct: number;
+  static_risk_pct?: number;
+  git_risk_pct?: number | null;
+  git_meta?: GitProcessMeta | null;
   risk_tier: RiskTier;
   base_value: number;
   local_shap: LocalShapContribution[];
@@ -182,9 +223,12 @@ export interface ModuleDetailPayload {
     feature: string;
     description_tr: string;
     value: number;
+    raw_value?: number;
     clean_median: number;
   }>;
   code_detail: {
+    language?: string;
+    language_verbosity?: number;
     maintainability_index: number;
     maintainability_rank: string;
     max_function_cc: number;

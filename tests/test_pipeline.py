@@ -265,3 +265,137 @@ def test_fastapi_end_to_end_workflow() -> None:
     rev = client.patch("/api/settings", json={"active_engine_mode": "nasa_core", "decision_threshold": 0.45})
     assert rev.status_code == 200
     assert rev.json()["engine"]["active_engine_mode"] == "nasa_core"
+
+
+def test_polyglot_extraction_and_language_calibration() -> None:
+    """Verify C++, TypeScript, Java, and Go static extraction and language verbosity calibration."""
+    from src.code_analyzer import analyze_source_file
+    from src.project_scanner import SAMPLE_POLYGLOT_PROJECT, scan_code_sources
+
+    cpp_res = analyze_source_file(
+        SAMPLE_POLYGLOT_PROJECT["engine/margin_risk_kernel.cpp"],
+        filename="engine/margin_risk_kernel.cpp",
+        normalize_language=True,
+    )
+    assert cpp_res.language == "C++"
+    assert cpp_res.function_count >= 1
+    assert cpp_res.promise_metrics["v(g)"] >= 8
+    assert set(cpp_res.promise_metrics.keys()) == set(PROMISE_FEATURE_COLUMNS)
+    # C++ verbosity (>1.0) deflates calibrated LOC while preserving structural v(g)
+    assert cpp_res.calibrated_promise_metrics["loc"] < cpp_res.promise_metrics["loc"]
+    assert cpp_res.calibrated_promise_metrics["v(g)"] == cpp_res.promise_metrics["v(g)"]
+
+    scanned = scan_code_sources(list(SAMPLE_POLYGLOT_PROJECT.items()))
+    assert len(scanned.module_ids) == 8
+    assert {"Python", "C++", "TypeScript", "Java", "Go"}.issubset(set(scanned.languages_map.values()))
+
+
+def test_git_process_metrics_and_local_repo_scan(tmp_path: Path) -> None:
+    """Verify real `git log --numstat` extraction on a temporary multi-author polyglot Git repository."""
+    import subprocess
+    from src.git_analyzer import extract_git_metrics_from_repo, fuse_static_and_git_risk
+    from src.project_scanner import scan_git_target
+
+    repo = tmp_path / "poly_repo"
+    repo.mkdir()
+    subprocess.run(["git", "-C", str(repo), "init"], check=True, capture_output=True)
+
+    py_file = repo / "service.py"
+    cpp_file = repo / "kernel.cpp"
+    py_file.write_text("def calc(x):\n    return x + 1 if x > 0 else 0\n", encoding="utf-8")
+    cpp_file.write_text("int run(int a) { if (a > 1) return a * 2; return 0; }\n", encoding="utf-8")
+
+    subprocess.run(["git", "-C", str(repo), "add", "."], check=True, capture_output=True)
+    subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.name=DevA", "-c", "user.email=a@rev.io", "commit", "-m", "init"],
+        check=True,
+        capture_output=True,
+    )
+
+    py_file.write_text(
+        "def calc(x):\n    if x > 10:\n        return x * 3\n    return x + 1 if x > 0 else 0\n",
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "-C", str(repo), "add", "."], check=True, capture_output=True)
+    subprocess.run(
+        ["git", "-C", str(repo), "-c", "user.name=DevB", "-c", "user.email=b@rev.io", "commit", "-m", "update"],
+        check=True,
+        capture_output=True,
+    )
+
+    git_map = extract_git_metrics_from_repo(repo)
+    assert "service.py" in git_map
+    assert git_map["service.py"].commit_count == 2
+    assert git_map["service.py"].unique_authors == 2
+    assert git_map["service.py"].churn_lines > 0
+
+    scanned, label = scan_git_target(str(repo))
+    assert len(scanned.module_ids) == 2
+    assert "Git Geçmişi Dahil" in label
+
+    fused = fuse_static_and_git_risk(
+        static_probabilities=np.array([0.40, 0.30]),
+        module_ids=["service.py", "kernel.cpp"],
+        git_metrics_map=git_map,
+        git_weight=0.30,
+    )
+    assert fused.shape == (2,)
+    assert all(0.0 < p < 1.0 for p in fused)
+
+
+def test_polyglot_and_git_fastapi_endpoints() -> None:
+    """Verify polyglot showcase, live language normalization toggle, multi-language upload, and Git endpoint."""
+    store.active_engine_mode = "nasa_core"
+    store.language_normalization = True
+    client = TestClient(app)
+
+    # 1. Polyglot + Git showcase
+    poly_resp = client.post("/api/analyze/sample-polyglot")
+    assert poly_resp.status_code == 200
+    poly_data = poly_resp.json()
+    assert poly_data["total_modules"] == 8
+    assert poly_data["has_git_metrics"] is True
+    assert len(poly_data["language_breakdown"]) == 5
+
+    # 2. Toggle language normalization off and verify C++/Java scores shift upward when uncalibrated
+    cpp_norm_risk = next(m["static_risk_pct"] for m in poly_data["modules"] if m["module_id"].endswith(".cpp"))
+    off_resp = client.patch("/api/settings", json={"language_normalization": False})
+    assert off_resp.status_code == 200
+    cpp_raw_risk = next(
+        m["static_risk_pct"] for m in off_resp.json()["workspace"]["modules"] if m["module_id"].endswith(".cpp")
+    )
+    assert cpp_raw_risk >= cpp_norm_risk
+
+    # Restore normalization on
+    client.patch("/api/settings", json={"language_normalization": True})
+
+    # 3. Upload mixed .cpp + .ts + .py files directly to /api/analyze/code
+    mixed_resp = client.post(
+        "/api/analyze/code",
+        files=[
+            ("files", ("math_core.cpp", b"int f(int x){ if(x>0 && x<9){ return x*2; } return 0; }", "text/plain")),
+            ("files", ("ui_state.ts", b"export function g(a: number){ return a > 2 ? a : 0; }", "text/plain")),
+            ("files", ("helper.py", SAMPLE_COMPLEX_PYTHON_CODE.encode("utf-8"), "text/x-python")),
+        ],
+    )
+    assert mixed_resp.status_code == 200
+    assert mixed_resp.json()["total_modules"] == 3
+
+    # 4. Scan current Revcode Git workspace ("." shortcut)
+    self_git = client.post("/api/analyze/git", json={"target": "."})
+    assert self_git.status_code == 200
+    self_data = self_git.json()
+    assert self_data["has_git_metrics"] is True
+    assert self_data["total_modules"] >= 10
+
+    # 5. Export CSV includes Dil, Git Commit, "Eşik Üstü" labels, and threshold-only filtered CSV
+    csv_text = client.get("/api/workspace/export-csv").text
+    assert "Dil" in csv_text
+    assert "Git Commit" in csv_text
+    assert "Eşik Üstü" in csv_text or "Temiz" in csv_text
+
+    client.patch("/api/settings", json={"decision_threshold": 0.35})
+    above_csv = client.get("/api/workspace/export-csv?only_above_threshold=true").text
+    above_df = pd.read_csv(io.StringIO(above_csv))
+    assert (above_df["Tahmin (Eşik)"] == "Eşik Üstü").all()
+
