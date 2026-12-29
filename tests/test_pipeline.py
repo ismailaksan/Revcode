@@ -399,3 +399,41 @@ def test_polyglot_and_git_fastapi_endpoints() -> None:
     above_df = pd.read_csv(io.StringIO(above_csv))
     assert (above_df["Tahmin (Eşik)"] == "Eşik Üstü").all()
 
+
+def test_live_model_family_switching_across_rf_logreg_xgboost() -> None:
+    """Verify live switching between Random Forest, Logistic Regression, and XGBoost re-scores workspace and What-If."""
+    store.active_engine_mode = "nasa_core"
+    store._nasa_core = None  # reload fresh 3-model bundle from disk
+    client = TestClient(app)
+
+    eng_init = client.get("/api/engine").json()
+    assert set(eng_init["available_models"]) == {"Random Forest", "XGBoost", "Logistic Regression"}
+    assert eng_init["cv_winner_model"] == "Random Forest"
+
+    client.post("/api/analyze/sample-polyglot")
+
+    # Switch to Logistic Regression and verify monotonic -30% What-If drop on top-risk module
+    sw_lr = client.patch("/api/settings", json={"selected_model": "Logistic Regression"})
+    assert sw_lr.status_code == 200
+    assert sw_lr.json()["engine"]["champion_model"] == "Logistic Regression"
+    assert sw_lr.json()["workspace"]["engine_used_model"] == "Logistic Regression"
+
+    top_row = sw_lr.json()["workspace"]["modules"][0]["row_index"]
+    det = client.get(f"/api/workspace/modules/{top_row}").json()
+    patch_30 = {
+        s["feature"]: (s["current_value"] / 0.7 if s["feature"] == "l" else s["current_value"] * 0.7)
+        for s in det["what_if_sliders"]
+        if s["feature"] != "lOComment"
+    }
+    wi_lr = client.post("/api/workspace/what-if", json={"row_index": top_row, "modified_values": patch_30}).json()
+    assert wi_lr["simulated_pct"] < wi_lr["original_pct"]
+
+    # Switch to XGBoost and then back to Random Forest
+    sw_xgb = client.patch("/api/settings", json={"selected_model": "XGBoost"})
+    assert sw_xgb.status_code == 200
+    assert sw_xgb.json()["engine"]["champion_model"] == "XGBoost"
+
+    sw_rf = client.patch("/api/settings", json={"selected_model": "Random Forest", "decision_threshold": 0.50})
+    assert sw_rf.status_code == 200
+    assert sw_rf.json()["engine"]["champion_model"] == "Random Forest"
+

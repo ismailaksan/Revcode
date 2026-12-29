@@ -70,6 +70,8 @@ export interface EnginePayload {
   custom_engine_title: string | null;
   trained_at_utc: string;
   champion_model: string;
+  cv_winner_model?: string;
+  available_models?: string[];
   imbalance_strategy: string;
   n_splits: number;
   feature_columns: string[];

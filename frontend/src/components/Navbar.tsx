@@ -99,8 +99,13 @@ export function Navbar({ activeTab, onSelectTab, engine, workspace }: NavbarProp
               className="flex cursor-pointer items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-2xs transition-colors hover:border-slate-300"
             >
               <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              <span className="max-w-[150px] truncate font-semibold">
-                {engine.active_engine_mode === 'custom' ? engine.engine_title : 'NASA Core'}
+              <span className="max-w-[190px] truncate font-semibold">
+                {engine.active_engine_mode === 'custom' ? engine.engine_title : 'NASA Core'} •{' '}
+                {engine.champion_model === 'Random Forest'
+                  ? 'RF'
+                  : engine.champion_model === 'Logistic Regression'
+                  ? 'LogReg'
+                  : engine.champion_model}
               </span>
               <span className="text-slate-300">|</span>
               <span className="font-mono-num text-slate-500">

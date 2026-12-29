@@ -100,11 +100,12 @@ class StagedStudioDataset:
 
 
 class SettingsPatchRequest(BaseModel):
-    """Payload for updating decision threshold, QA budget, active engine, or polyglot/Git normalization."""
+    """Payload for updating decision threshold, QA budget, active engine, model family, or polyglot/Git normalization."""
 
     decision_threshold: float | None = Field(default=None, ge=0.05, le=0.95)
     qa_budget_pct: int | None = Field(default=None, ge=5, le=50)
     active_engine_mode: Literal["nasa_core", "custom"] | None = None
+    selected_model: str | None = Field(default=None, min_length=2, max_length=64)
     language_normalization: bool | None = None
     git_weight: float | None = Field(default=None, ge=0.0, le=0.60)
 
@@ -158,6 +159,19 @@ class RevcodeStateStore:
         if self.active_engine_mode == "custom" and self.custom_bundle is not None:
             return self.custom_bundle
         return self.nasa_core
+
+    def set_selected_model(self, model_name: str) -> bool:
+        """Switch the active classifier family (`Random Forest`, `XGBoost`, `Logistic Regression`) on the active bundle."""
+        if self.active_engine_mode == "custom" and self.custom_bundle is not None:
+            if self.custom_bundle.model_name == model_name:
+                return False
+            self.custom_bundle = self.custom_bundle.with_active_model(model_name)
+            return True
+        core = self.nasa_core
+        if core.model_name == model_name:
+            return False
+        self._nasa_core = core.with_active_model(model_name)
+        return True
 
 
 store = RevcodeStateStore()
@@ -231,6 +245,8 @@ def _serialize_engine_payload(bundle: EngineBundle) -> dict[str, Any]:
         "custom_engine_title": store.custom_bundle.engine_title if store.custom_bundle else None,
         "trained_at_utc": bundle.trained_at_utc,
         "champion_model": bundle.model_name,
+        "cv_winner_model": bundle.champion_model_name or bundle.model_name,
+        "available_models": bundle.available_models,
         "imbalance_strategy": bundle.imbalance_strategy,
         "n_splits": bundle.n_splits,
         "feature_columns": bundle.feature_columns,
@@ -563,6 +579,13 @@ def update_settings(payload: SettingsPatchRequest) -> dict[str, Any]:
         if store.active_engine_mode != payload.active_engine_mode:
             store.active_engine_mode = payload.active_engine_mode
             rescore_needed = True
+
+    if payload.selected_model is not None:
+        try:
+            if store.set_selected_model(payload.selected_model.strip()):
+                rescore_needed = True
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     if rescore_needed:
         _rescore_workspace_if_compatible()

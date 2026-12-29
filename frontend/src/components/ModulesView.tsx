@@ -166,12 +166,30 @@ export function ModulesView({
     0.01
   );
 
-  const applyCleanPreset = () => {
+  const computeRealisticTarget = (s: {
+    feature: string;
+    current_value: number;
+    min_value: number;
+    max_value: number;
+    is_integer: boolean;
+  }) => {
+    let rawTarget = s.current_value * 0.7;
+    if (s.feature === 'l') {
+      // Halstead Level = 1 / Difficulty; 30% lower difficulty raises level by 1/0.7
+      rawTarget = s.current_value / 0.7;
+    } else if (s.feature === 'lOComment') {
+      // Refactoring preserves existing documentation/comments
+      rawTarget = s.current_value;
+    }
+    const clamped = Math.min(s.max_value, Math.max(s.min_value, rawTarget));
+    return s.is_integer ? Math.round(clamped) : Number(clamped.toFixed(4));
+  };
+
+  const applyRealisticRefactorPreset = () => {
     if (!detail) return;
     const next: Record<string, number> = {};
     detail.what_if_sliders.forEach((s) => {
-      const clamped = Math.min(s.max_value, Math.max(s.min_value, s.clean_median));
-      next[s.feature] = s.is_integer ? Math.round(clamped) : Number(clamped.toFixed(4));
+      next[s.feature] = computeRealisticTarget(s);
     });
     setSliderValues(next);
   };
@@ -700,11 +718,12 @@ export function ModulesView({
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        onClick={applyCleanPreset}
+                        onClick={applyRealisticRefactorPreset}
                         className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition-colors hover:bg-indigo-700"
+                        title="Karmaşıklık ve boyut metriklerini mevcut değer üzerinden kademeli olarak %30 azaltır"
                       >
                         <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Temiz Modül Ortancasına Çek</span>
+                        <span>Gerçekçi Refactoring (-%30 Azalt)</span>
                       </button>
                       <button
                         type="button"
@@ -719,6 +738,7 @@ export function ModulesView({
                     <div className="space-y-4">
                       {detail.what_if_sliders.map((spec) => {
                         const val = sliderValues[spec.feature] ?? spec.current_value;
+                        const target30 = computeRealisticTarget(spec);
                         return (
                           <div
                             key={spec.feature}
@@ -735,8 +755,8 @@ export function ModulesView({
                               </div>
                               <div className="font-mono-num text-xs">
                                 <span className="text-slate-400">
-                                  Mevcut: {Number(spec.current_value.toFixed(2))} | Temiz Ref:{' '}
-                                  {Number(spec.clean_median.toFixed(1))}
+                                  Mevcut: {Number(spec.current_value.toFixed(2))} | -%30 Hedef:{' '}
+                                  {spec.is_integer ? target30 : Number(target30.toFixed(2))}
                                 </span>
                                 <span className="ml-2 rounded-md bg-indigo-50 px-2 py-0.5 font-bold text-indigo-700">
                                   {spec.is_integer ? Math.round(val) : Number(val.toFixed(2))}

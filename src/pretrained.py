@@ -1,9 +1,9 @@
-"""Pre-trained and custom prediction engine bundles, serialization, and model card export."""
+"""Pre-trained and custom prediction engine bundles, multi-model switching, serialization, and model card export."""
 
 from __future__ import annotations
 
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -34,7 +34,7 @@ class CorpusRepoStat:
 
 @dataclass
 class EngineBundle:
-    """Self-contained prediction engine artifact ready for zero-latency inference and XAI."""
+    """Self-contained prediction engine artifact holding champion + sibling trained classifiers for instant switching."""
 
     engine_id: str
     engine_title: str
@@ -58,6 +58,46 @@ class EngineBundle:
     total_training_modules: int
     total_defective_modules: int
     corpus_repos: list[CorpusRepoStat]
+    champion_model_name: str = ""
+    all_pipelines: dict[str, ImbPipeline] = field(default_factory=dict)
+    all_oof_probs: dict[str, np.ndarray] = field(default_factory=dict)
+    all_global_shap: dict[str, GlobalShapSummary] = field(default_factory=dict)
+
+    @property
+    def available_models(self) -> list[str]:
+        if self.all_pipelines:
+            ordered = [str(m) for m in self.comparison_df["Model"] if str(m) in self.all_pipelines]
+            return ordered if ordered else list(self.all_pipelines.keys())
+        return [self.model_name]
+
+    def with_active_model(self, target_model: str) -> "EngineBundle":
+        """Return a shallow view of this EngineBundle switched to `target_model` (`Random Forest`, `XGBoost`, `Logistic Regression`)."""
+        if target_model == self.model_name and (not self.all_pipelines or target_model in self.all_pipelines):
+            return self
+        if not self.all_pipelines or target_model not in self.all_pipelines:
+            raise ValueError(
+                f"'{target_model}' bu motor paketinde mevcut değil. Seçilebilir modeller: {', '.join(self.available_models)}"
+            )
+
+        next_pipe = self.all_pipelines[target_model]
+        next_oof = self.all_oof_probs.get(target_model, self.validation_oof_probs)
+        next_shap = self.all_global_shap.get(target_model)
+        if next_shap is None:
+            next_shap = compute_global_shap(
+                pipeline=next_pipe,
+                X=self.reference_X,
+                max_samples=min(400, len(self.reference_X)),
+                random_state=42,
+            )
+            self.all_global_shap[target_model] = next_shap
+
+        return replace(
+            self,
+            model_name=target_model,
+            pipeline=next_pipe,
+            validation_oof_probs=next_oof,
+            global_shap=next_shap,
+        )
 
 
 def _downsample_curve(
@@ -89,7 +129,7 @@ def build_engine_bundle_from_suite(
     max_reference_rows: int = 600,
     random_state: int = 42,
 ) -> EngineBundle:
-    """Package a trained ModelingSuiteResult into a portable EngineBundle."""
+    """Package all trained classifiers in ModelingSuiteResult into a switchable EngineBundle."""
     winner_name = chosen_model_name if chosen_model_name in suite.models else suite.best_model_name
     winner_eval = suite.models[winner_name]
 
@@ -125,16 +165,22 @@ def build_engine_bundle_from_suite(
         ref_X = X.reset_index(drop=True).copy()
         ref_y = y.reset_index(drop=True).copy()
 
-    global_shap = compute_global_shap(
-        pipeline=winner_eval.pipeline,
-        X=ref_X,
-        max_samples=min(500, len(ref_X)),
-        random_state=random_state,
-    )
-
+    all_pipelines: dict[str, ImbPipeline] = {}
+    all_oof_probs: dict[str, np.ndarray] = {}
+    all_global_shap: dict[str, GlobalShapSummary] = {}
     roc_curves: dict[str, tuple[list[float], list[float]]] = {}
     pr_curves: dict[str, tuple[list[float], list[float]]] = {}
+
+    shap_sample_cap = min(500, len(ref_X))
     for m_name, m_res in suite.models.items():
+        all_pipelines[m_name] = m_res.pipeline
+        all_oof_probs[m_name] = np.round(m_res.oof_probabilities, 5)
+        all_global_shap[m_name] = compute_global_shap(
+            pipeline=m_res.pipeline,
+            X=ref_X,
+            max_samples=shap_sample_cap,
+            random_state=random_state,
+        )
         fpr, tpr = m_res.roc_curve_data
         rec_c, prec_c = m_res.pr_curve_data
         roc_curves[m_name] = _downsample_curve(fpr, tpr)
@@ -149,6 +195,7 @@ def build_engine_bundle_from_suite(
         is_pretrained=is_pretrained,
         trained_at_utc=trained_at,
         model_name=winner_name,
+        champion_model_name=suite.best_model_name,
         imbalance_strategy=suite.imbalance_strategy,
         n_splits=suite.n_splits,
         pipeline=winner_eval.pipeline,
@@ -157,15 +204,18 @@ def build_engine_bundle_from_suite(
         clean_medians=clean_medians,
         reference_X=ref_X,
         reference_y=ref_y,
-        global_shap=global_shap,
+        global_shap=all_global_shap[winner_name],
         validation_y=y_arr,
-        validation_oof_probs=np.round(winner_eval.oof_probabilities, 5),
+        validation_oof_probs=all_oof_probs[winner_name],
         comparison_df=suite.comparison_df.copy(),
         roc_curves=roc_curves,
         pr_curves=pr_curves,
         total_training_modules=int(len(y_arr)),
         total_defective_modules=int((y_arr == 1).sum()),
         corpus_repos=corpus_repos,
+        all_pipelines=all_pipelines,
+        all_oof_probs=all_oof_probs,
+        all_global_shap=all_global_shap,
     )
 
 
@@ -187,7 +237,8 @@ def save_engine_bundle(
         "engine_title": bundle.engine_title,
         "is_pretrained": bundle.is_pretrained,
         "trained_at_utc": bundle.trained_at_utc,
-        "champion_model": bundle.model_name,
+        "champion_model": bundle.champion_model_name or bundle.model_name,
+        "available_models": bundle.available_models,
         "imbalance_strategy": bundle.imbalance_strategy,
         "cv_folds": bundle.n_splits,
         "total_training_modules": bundle.total_training_modules,
@@ -212,13 +263,20 @@ def load_or_create_nasa_core_bundle(
     """
     Load the persisted NASA PROMISE EngineBundle from disk.
 
-    If the artifact is missing (e.g., fresh clone before offline training),
-    builds and saves a deterministic fallback PROMISE bundle automatically.
+    Automatically backfills legacy single-model bundles into a 1-entry `all_pipelines` map.
     """
     path = Path(bundle_path)
     if path.exists():
         loaded = joblib.load(path)
         if isinstance(loaded, EngineBundle):
+            if not getattr(loaded, "champion_model_name", ""):
+                loaded.champion_model_name = loaded.model_name
+            if not getattr(loaded, "all_pipelines", None):
+                loaded.all_pipelines = {loaded.model_name: loaded.pipeline}
+            if not getattr(loaded, "all_oof_probs", None):
+                loaded.all_oof_probs = {loaded.model_name: loaded.validation_oof_probs}
+            if not getattr(loaded, "all_global_shap", None):
+                loaded.all_global_shap = {loaded.model_name: loaded.global_shap}
             return loaded
 
     fallback_raw = generate_synthetic_promise_dataset(n_samples=900, random_state=42)

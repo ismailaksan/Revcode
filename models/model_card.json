@@ -2,8 +2,13 @@
   "engine_id": "revcode_nasa_core",
   "engine_title": "Revcode Core (NASA PROMISE)",
   "is_pretrained": true,
-  "trained_at_utc": "2026-12-25T22:52:21Z",
+  "trained_at_utc": "2026-12-28T06:50:44Z",
   "champion_model": "Random Forest",
+  "available_models": [
+    "Random Forest",
+    "XGBoost",
+    "Logistic Regression"
+  ],
   "imbalance_strategy": "smote",
   "cv_folds": 5,
   "total_training_modules": 11255,

@@ -41,6 +41,7 @@ export async function patchSettings(payload: {
   decision_threshold?: number;
   qa_budget_pct?: number;
   active_engine_mode?: 'nasa_core' | 'custom';
+  selected_model?: string;
   language_normalization?: boolean;
   git_weight?: number;
 }): Promise<{ engine: EnginePayload; workspace: WorkspacePayload }> {
